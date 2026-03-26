@@ -42,6 +42,9 @@ public class VectorIndexService {
     @Autowired
     private DocumentChunkService chunkService;
 
+    @Autowired
+    private KnowledgeChunkStoreService knowledgeChunkStoreService;
+
     @Value("${file.upload.path}")
     private String uploadPath;
 
@@ -143,6 +146,7 @@ public class VectorIndexService {
         logger.info("文档分片完成: {} -> {} 个分片", filePath, chunks.size());
 
         // 4. 为每个分片生成向量并插入 Milvus
+        List<Map<String, Object>> metadataList = new ArrayList<>();
         for (int i = 0; i < chunks.size(); i++) {
             DocumentChunk chunk = chunks.get(i);
             
@@ -152,6 +156,7 @@ public class VectorIndexService {
 
                 // 构建元数据（包含文件信息）
                 Map<String, Object> metadata = buildMetadata(path.toString(), chunk, chunks.size());
+                metadataList.add(metadata);
 
                 // 插入到 Milvus
                 insertToMilvus(chunk.getContent(), vector, metadata, chunk.getChunkIndex());
@@ -163,6 +168,9 @@ public class VectorIndexService {
                 throw new RuntimeException("分片索引失败: " + e.getMessage(), e);
             }
         }
+
+        // 5. 写入 PostgreSQL 关键词索引
+        knowledgeChunkStoreService.replaceChunks(path.toString(), chunks, metadataList);
 
         logger.info("文件索引完成: {}, 共 {} 个分片", filePath, chunks.size());
     }
@@ -176,6 +184,7 @@ public class VectorIndexService {
             // 将系统路径转换为统一格式
             Path path = Paths.get(filePath).normalize();
             String normalizedPath = path.toString().replace(File.separator, "/");
+            knowledgeChunkStoreService.deleteBySource(normalizedPath);
             
             // 构建删除表达式：metadata["_source"] == "xxx"
             String expr = String.format("metadata[\"_source\"] == \"%s\"", normalizedPath);

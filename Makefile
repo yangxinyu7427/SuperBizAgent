@@ -8,6 +8,9 @@ DOCS_DIR = aiops-docs
 HEALTH_CHECK_API = $(SERVER_URL)/milvus/health
 DOCKER_COMPOSE_FILE = vector-database.yml
 MILVUS_CONTAINER = milvus-standalone
+ELASTICSEARCH_CONTAINER = superbiz-elasticsearch
+APP_JAR = target/super-biz-agent-1.0-SNAPSHOT.jar
+SPRING_BOOT_ARGS = --spring.ai.mcp.client.enabled=false --prometheus.mock-enabled=true --cls.mock-enabled=true
 
 # 颜色输出
 GREEN = \033[0;32m
@@ -22,11 +25,11 @@ help:
 	@echo "$(GREEN)SuperBizAgent Makefile$(NC)"
 	@echo ""
 	@echo "可用命令："
-	@echo "  $(YELLOW)make init$(NC)    - 🚀 一键初始化（启动Docker → 启动服务 → 上传文档）"
-	@echo "  $(YELLOW)make up$(NC)      - 启动 Docker Compose（Milvus 向量数据库）"
+	@echo "  $(YELLOW)make init$(NC)    - 🚀 一键初始化（启动基础设施 → 打包并启动服务 → 上传文档）"
+	@echo "  $(YELLOW)make up$(NC)      - 启动 Docker Compose（Elasticsearch + Milvus）"
 	@echo "  $(YELLOW)make down$(NC)    - 停止 Docker Compose"
 	@echo "  $(YELLOW)make status$(NC)  - 查看 Docker 容器状态"
-	@echo "  $(YELLOW)make start$(NC)   - 启动 Spring Boot 服务（后台运行）"
+	@echo "  $(YELLOW)make start$(NC)   - 打包并后台启动 Spring Boot 服务"
 	@echo "  $(YELLOW)make stop$(NC)    - 停止 Spring Boot 服务"
 	@echo "  $(YELLOW)make restart$(NC) - 重启 Spring Boot 服务"
 	@echo "  $(YELLOW)make check$(NC)   - 检查服务器是否运行"
@@ -42,10 +45,10 @@ help:
 init:
 	@echo "$(GREEN)🚀 开始一键初始化 SuperBizAgent...$(NC)"
 	@echo ""
-	@echo "$(YELLOW)步骤 1/4: 启动 Docker Compose（Milvus 向量数据库）$(NC)"
+	@echo "$(YELLOW)步骤 1/4: 启动 Docker Compose（Elasticsearch + Milvus）$(NC)"
 	@$(MAKE) up
 	@echo ""
-	@echo "$(YELLOW)步骤 2/4: 启动 Spring Boot 服务$(NC)"
+	@echo "$(YELLOW)步骤 2/4: 打包并启动 Spring Boot 服务$(NC)"
 	@$(MAKE) start
 	@echo ""
 	@echo "$(YELLOW)步骤 3/4: 等待服务就绪$(NC)"
@@ -61,6 +64,7 @@ init:
 	@echo "$(GREEN)🌐 服务访问地址:$(NC)"
 	@echo "   API 服务: $(SERVER_URL)"
 	@echo "   Attu (Web UI): http://localhost:8000"
+	@echo "   Elasticsearch: http://localhost:9200"
 	@echo ""
 	@echo "$(YELLOW)💡 提示: 服务正在后台运行，查看日志: tail -f server.log$(NC)"
 
@@ -70,11 +74,17 @@ start:
 	@if curl -s -f $(HEALTH_CHECK_API) > /dev/null 2>&1; then \
 		echo "$(GREEN)✅ 服务已经在运行中 ($(SERVER_URL))$(NC)"; \
 	else \
-		echo "$(YELLOW)📦 正在启动服务（后台运行）...$(NC)"; \
-		nohup mvn spring-boot:run > server.log 2>&1 & \
+		echo "$(YELLOW)📦 正在构建可运行 JAR...$(NC)"; \
+		mvn -DskipTests package > build.log 2>&1 || { \
+			echo "$(RED)❌ 构建失败，请检查日志: tail -f build.log$(NC)"; \
+			exit 1; \
+		}; \
+		echo "$(YELLOW)📦 正在后台启动服务（参数: $(SPRING_BOOT_ARGS)）...$(NC)"; \
+		nohup java -jar $(APP_JAR) $(SPRING_BOOT_ARGS) > server.log 2>&1 & \
 		echo $$! > server.pid; \
 		echo "$(GREEN)✅ 服务启动命令已执行$(NC)"; \
 		echo "$(YELLOW)   PID: $$(cat server.pid)$(NC)"; \
+		echo "$(YELLOW)   构建日志: build.log$(NC)"; \
 		echo "$(YELLOW)   日志文件: server.log$(NC)"; \
 	fi
 
@@ -104,7 +114,7 @@ check:
 		echo "$(GREEN)✅ 服务器运行正常 ($(SERVER_URL))$(NC)"; \
 	else \
 		echo "$(RED)❌ 服务器未运行或无法连接！$(NC)"; \
-		echo "$(YELLOW)请先启动项目: mvn spring-boot:run$(NC)"; \
+		echo "$(YELLOW)请先启动项目: make start$(NC)"; \
 		exit 1; \
 	fi
 
@@ -161,7 +171,7 @@ stop:
 		rm -f server.pid; \
 	else \
 		echo "$(YELLOW)⚠️  未找到 server.pid 文件$(NC)"; \
-		pkill -f "spring-boot:run" && echo "$(GREEN)✅ 已停止所有 spring-boot 进程$(NC)" || echo "$(YELLOW)⚠️  没有运行中的 spring-boot 进程$(NC)"; \
+		pkill -f "$(APP_JAR)" && echo "$(GREEN)✅ 已停止 Java 服务进程$(NC)" || echo "$(YELLOW)⚠️  没有运行中的 Java 服务进程$(NC)"; \
 	fi
 
 # 重启 Spring Boot 服务
@@ -212,24 +222,27 @@ up:
 		echo "$(RED)❌ Docker Compose 文件不存在: $(DOCKER_COMPOSE_FILE)$(NC)"; \
 		exit 1; \
 	fi
-	@if docker ps --format '{{.Names}}' | grep -q "^$(MILVUS_CONTAINER)$$"; then \
-		echo "$(GREEN)✅ Milvus 容器已经在运行中$(NC)"; \
+	@if docker ps --format '{{.Names}}' | grep -q "^$(MILVUS_CONTAINER)$$" && docker ps --format '{{.Names}}' | grep -q "^$(ELASTICSEARCH_CONTAINER)$$"; then \
+		echo "$(GREEN)✅ Elasticsearch 和 Milvus 容器已经在运行中$(NC)"; \
 		echo "$(YELLOW)📋 当前运行的容器:$(NC)"; \
 		docker ps --filter "name=milvus" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"; \
+		docker ps --filter "name=$(ELASTICSEARCH_CONTAINER)" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"; \
 	else \
 		echo "$(YELLOW)🚀 启动 Docker Compose...$(NC)"; \
 		docker-compose -f $(DOCKER_COMPOSE_FILE) up -d; \
 		echo ""; \
 		echo "$(YELLOW)⏳ 等待容器启动...$(NC)"; \
 		sleep 5; \
-		if docker ps --format '{{.Names}}' | grep -q "^$(MILVUS_CONTAINER)$$"; then \
+		if docker ps --format '{{.Names}}' | grep -q "^$(MILVUS_CONTAINER)$$" && docker ps --format '{{.Names}}' | grep -q "^$(ELASTICSEARCH_CONTAINER)$$"; then \
 			echo "$(GREEN)✅ Docker Compose 启动成功！$(NC)"; \
 			echo ""; \
 			echo "$(GREEN)📋 运行中的容器:$(NC)"; \
 			docker ps --filter "name=milvus" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"; \
+			docker ps --filter "name=$(ELASTICSEARCH_CONTAINER)" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"; \
 			echo ""; \
 			echo "$(GREEN)🌐 服务访问地址:$(NC)"; \
 			echo "   Milvus: localhost:19530"; \
+			echo "   Elasticsearch: http://localhost:9200"; \
 			echo "   Attu (Web UI): http://localhost:8000"; \
 			echo "   MinIO: http://localhost:9001 (admin/minioadmin)"; \
 		else \
@@ -245,24 +258,25 @@ down:
 		echo "$(RED)❌ Docker Compose 文件不存在: $(DOCKER_COMPOSE_FILE)$(NC)"; \
 		exit 1; \
 	fi
-	@if docker ps --format '{{.Names}}' | grep -q "milvus"; then \
+	@if docker ps --format '{{.Names}}' | grep -q "milvus\|$(POSTGRES_CONTAINER)"; then \
 		docker-compose -f $(DOCKER_COMPOSE_FILE) down; \
 		echo "$(GREEN)✅ Docker Compose 已停止$(NC)"; \
 	else \
-		echo "$(YELLOW)⚠️  没有运行中的 Milvus 容器$(NC)"; \
+		echo "$(YELLOW)⚠️  没有运行中的基础设施容器$(NC)"; \
 	fi
 
 # 查看 Docker 容器状态
 status:
 	@echo "$(YELLOW)📊 Docker 容器状态:$(NC)"
 	@echo ""
-	@if docker ps -a --format '{{.Names}}' | grep -q "milvus"; then \
+	@if docker ps -a --format '{{.Names}}' | grep -q "milvus\|$(POSTGRES_CONTAINER)"; then \
 		docker ps -a --filter "name=milvus" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"; \
+		docker ps -a --filter "name=$(POSTGRES_CONTAINER)" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"; \
 		echo ""; \
-		running=$$(docker ps --filter "name=milvus" --format '{{.Names}}' | wc -l | tr -d ' '); \
-		total=$$(docker ps -a --filter "name=milvus" --format '{{.Names}}' | wc -l | tr -d ' '); \
+		running=$$( (docker ps --filter "name=milvus" --format '{{.Names}}'; docker ps --filter "name=$(POSTGRES_CONTAINER)" --format '{{.Names}}') | sed '/^$$/d' | wc -l | tr -d ' '); \
+		total=$$( (docker ps -a --filter "name=milvus" --format '{{.Names}}'; docker ps -a --filter "name=$(POSTGRES_CONTAINER)" --format '{{.Names}}') | sed '/^$$/d' | wc -l | tr -d ' '); \
 		echo "$(GREEN)运行中: $$running / $$total$(NC)"; \
 	else \
-		echo "$(YELLOW)⚠️  没有找到 Milvus 相关容器$(NC)"; \
-		echo "$(YELLOW)提示: 运行 'make docker-up' 启动容器$(NC)"; \
+		echo "$(YELLOW)⚠️  没有找到基础设施相关容器$(NC)"; \
+		echo "$(YELLOW)提示: 运行 'make up' 启动容器$(NC)"; \
 	fi

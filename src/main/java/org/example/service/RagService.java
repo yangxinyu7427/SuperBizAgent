@@ -10,6 +10,7 @@ import com.alibaba.dashscope.exception.InputRequiredException;
 import com.alibaba.dashscope.exception.NoApiKeyException;
 import com.alibaba.dashscope.utils.Constants;
 import io.reactivex.Flowable;
+import org.example.dto.HybridSearchResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,7 +32,7 @@ public class RagService {
     private static final Logger logger = LoggerFactory.getLogger(RagService.class);
 
     @Autowired
-    private VectorSearchService vectorSearchService;
+    private HybridSearchService hybridSearchService;
 
     @Value("${dashscope.api.key}")
     private String apiKey;
@@ -78,8 +79,8 @@ public class RagService {
             logger.info("收到 RAG 流式查询: {}", question);
 
             // 1. 从向量数据库检索相关文档
-            List<VectorSearchService.SearchResult> searchResults = 
-                vectorSearchService.searchSimilarDocuments(question, topK);
+            List<HybridSearchResult> searchResults =
+                hybridSearchService.search(question, topK);
 
             // 发送检索结果
             callback.onSearchResults(searchResults);
@@ -106,12 +107,18 @@ public class RagService {
     /**
      * 构建上下文
      */
-    private String buildContext(List<VectorSearchService.SearchResult> searchResults) {
+    private String buildContext(List<HybridSearchResult> searchResults) {
         StringBuilder context = new StringBuilder();
         
         for (int i = 0; i < searchResults.size(); i++) {
-            VectorSearchService.SearchResult result = searchResults.get(i);
+            HybridSearchResult result = searchResults.get(i);
             context.append("【参考资料 ").append(i + 1).append("】\n");
+            if (result.getDocumentName() != null) {
+                context.append("来源文件: ").append(result.getDocumentName()).append("\n");
+            }
+            if (result.getTitle() != null && !result.getTitle().isBlank()) {
+                context.append("章节标题: ").append(result.getTitle()).append("\n");
+            }
             context.append(result.getContent()).append("\n\n");
         }
         
@@ -224,7 +231,7 @@ public class RagService {
      * 流式回调接口
      */
     public interface StreamCallback {
-        void onSearchResults(List<VectorSearchService.SearchResult> results);
+        void onSearchResults(List<HybridSearchResult> results);
         void onReasoningChunk(String chunk);
         void onContentChunk(String chunk);
         void onComplete(String fullContent, String fullReasoning);
