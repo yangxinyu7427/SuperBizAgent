@@ -94,6 +94,9 @@ memory:
   long-term:
     top-k: 3
 
+intent-routing:
+  aiops-threshold: 0.8
+
 # Prometheus 配置
 prometheus:
   base-url: http://localhost:9090

@@ -49,6 +49,13 @@ public class AiOpsService {
      * @throws GraphRunnerException 如果 Agent 执行失败
      */
     public Optional<OverAllState> executeAiOpsAnalysis(DashScopeChatModel chatModel, ToolCallback[] toolCallbacks) throws GraphRunnerException {
+        String taskPrompt = "你是企业级 SRE，接到了自动化告警排查任务。请结合工具调用，执行**规划→执行→再规划**的闭环，并最终按照固定模板输出《告警分析报告》。禁止编造虚假数据，如连续多次查询失败需诚实反馈无法完成的原因。";
+        return executeAiOpsAnalysis(chatModel, toolCallbacks, taskPrompt);
+    }
+
+    public Optional<OverAllState> executeAiOpsAnalysis(DashScopeChatModel chatModel,
+                                                       ToolCallback[] toolCallbacks,
+                                                       String taskPrompt) throws GraphRunnerException {
         logger.info("开始执行 AI Ops 多 Agent 协作流程");
 
         // 构建 Planner 和 Executor Agent
@@ -63,8 +70,6 @@ public class AiOpsService {
                 .systemPrompt(buildSupervisorSystemPrompt())
                 .subAgents(List.of(plannerAgent, executorAgent))
                 .build();
-
-        String taskPrompt = "你是企业级 SRE，接到了自动化告警排查任务。请结合工具调用，执行**规划→执行→再规划**的闭环，并最终按照固定模板输出《告警分析报告》。禁止编造虚假数据，如连续多次查询失败需诚实反馈无法完成的原因。";
 
         logger.info("调用 Supervisor Agent 开始编排...");
         return supervisorAgent.invoke(taskPrompt);

@@ -10,9 +10,11 @@ import com.alibaba.cloud.ai.graph.streaming.OutputType;
 import com.alibaba.cloud.ai.graph.streaming.StreamingOutput;
 import lombok.Getter;
 import lombok.Setter;
+import org.example.dto.IntentRoutingResult;
 import org.example.dto.LongTermMemoryRecord;
 import org.example.service.AiOpsService;
 import org.example.service.ChatService;
+import org.example.service.IntentRoutingService;
 import org.example.service.LongTermMemoryService;
 import org.example.service.ShortTermMemoryService;
 import org.slf4j.Logger;
@@ -56,6 +58,9 @@ public class ChatController {
     @Autowired
     private LongTermMemoryService longTermMemoryService;
 
+    @Autowired
+    private IntentRoutingService intentRoutingService;
+
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     /**
@@ -64,14 +69,23 @@ public class ChatController {
      */
     @PostMapping("/chat")
     public ResponseEntity<ApiResponse<ChatResponse>> chat(@RequestBody ChatRequest request) {
+        if (request.getQuestion() == null || request.getQuestion().trim().isEmpty()) {
+            logger.warn("问题内容为空");
+            return ResponseEntity.ok(ApiResponse.success(ChatResponse.error("问题内容不能为空")));
+        }
+
+        IntentRoutingResult routingResult = intentRoutingService.identify(request.getQuestion());
+        if (intentRoutingService.shouldRouteToAiOps(routingResult)) {
+            logger.info("同步入口路由到 AI Ops: intent={}, confidence={}",
+                    routingResult.getIntent(), routingResult.getConfidence());
+            return handleAiOpsChat(request);
+        }
+        return handleStandardChat(request);
+    }
+
+    private ResponseEntity<ApiResponse<ChatResponse>> handleStandardChat(ChatRequest request) {
         try {
             logger.info("收到对话请求 - SessionId: {}, Question: {}", request.getId(), request.getQuestion());
-
-            // 参数校验
-            if (request.getQuestion() == null || request.getQuestion().trim().isEmpty()) {
-                logger.warn("问题内容为空");
-                return ResponseEntity.ok(ApiResponse.success(ChatResponse.error("问题内容不能为空")));
-            }
 
             // 获取或创建会话
             String sessionId = normalizeSessionId(request.getId());
@@ -110,6 +124,40 @@ public class ChatController {
 
         } catch (Exception e) {
             logger.error("对话失败", e);
+            return ResponseEntity.ok(ApiResponse.success(ChatResponse.error(e.getMessage())));
+        }
+    }
+
+    private ResponseEntity<ApiResponse<ChatResponse>> handleAiOpsChat(ChatRequest request) {
+        try {
+            logger.info("收到 AI Ops 同步对话请求 - SessionId: {}, Question: {}", request.getId(), request.getQuestion());
+
+            DashScopeApi dashScopeApi = chatService.createDashScopeApi();
+            DashScopeChatModel chatModel = DashScopeChatModel.builder()
+                    .dashScopeApi(dashScopeApi)
+                    .defaultOptions(DashScopeChatOptions.builder()
+                            .withModel(DashScopeChatModel.DEFAULT_MODEL_NAME)
+                            .withTemperature(0.3)
+                            .withMaxToken(8000)
+                            .withTopP(0.9)
+                            .build())
+                    .build();
+
+            ToolCallback[] toolCallbacks = tools.getToolCallbacks();
+            String taskPrompt = buildAiOpsTaskPrompt(request.getQuestion());
+            Optional<OverAllState> stateOptional = aiOpsService.executeAiOpsAnalysis(chatModel, toolCallbacks, taskPrompt);
+            if (stateOptional.isEmpty()) {
+                return ResponseEntity.ok(ApiResponse.success(ChatResponse.error("多 Agent 编排未获取到有效结果")));
+            }
+
+            Optional<String> finalReportOptional = aiOpsService.extractFinalReport(stateOptional.get());
+            if (finalReportOptional.isEmpty()) {
+                return ResponseEntity.ok(ApiResponse.success(ChatResponse.error("多 Agent 流程已完成，但未能生成最终报告。")));
+            }
+
+            return ResponseEntity.ok(ApiResponse.success(ChatResponse.success(finalReportOptional.get())));
+        } catch (Exception e) {
+            logger.error("AI Ops 同步对话失败", e);
             return ResponseEntity.ok(ApiResponse.success(ChatResponse.error(e.getMessage())));
         }
     }
@@ -158,6 +206,13 @@ public class ChatController {
                 emitter.completeWithError(e);
             }
             return emitter;
+        }
+
+        IntentRoutingResult routingResult = intentRoutingService.identify(request.getQuestion());
+        if (intentRoutingService.shouldRouteToAiOps(routingResult)) {
+            logger.info("流式入口路由到 AI Ops: intent={}, confidence={}",
+                    routingResult.getIntent(), routingResult.getConfidence());
+            return startAiOpsStream(buildAiOpsTaskPrompt(request.getQuestion()));
         }
 
         executor.execute(() -> {
@@ -290,6 +345,11 @@ public class ChatController {
      */
     @PostMapping(value = "/ai_ops", produces = "text/event-stream;charset=UTF-8")
     public SseEmitter aiOps() {
+        String defaultTaskPrompt = "你是企业级 SRE，接到了自动化告警排查任务。请结合工具调用，执行**规划→执行→再规划**的闭环，并最终按照固定模板输出《告警分析报告》。禁止编造虚假数据，如连续多次查询失败需诚实反馈无法完成的原因。";
+        return startAiOpsStream(defaultTaskPrompt);
+    }
+
+    private SseEmitter startAiOpsStream(String taskPrompt) {
         SseEmitter emitter = new SseEmitter(600000L); // 10分钟超时（告警分析可能较慢）
 
         executor.execute(() -> {
@@ -312,7 +372,7 @@ public class ChatController {
                 emitter.send(SseEmitter.event().name("message").data(SseMessage.content("正在读取告警并拆解任务...\n")));
                 
                 // 调用 AiOpsService 执行分析流程
-                Optional<OverAllState> overAllStateOptional = aiOpsService.executeAiOpsAnalysis(chatModel, toolCallbacks);
+                Optional<OverAllState> overAllStateOptional = aiOpsService.executeAiOpsAnalysis(chatModel, toolCallbacks, taskPrompt);
 
                 if (overAllStateOptional.isEmpty()) {
                     emitter.send(SseEmitter.event().name("message")
@@ -412,6 +472,12 @@ public class ChatController {
             return UUID.randomUUID().toString();
         }
         return sessionId;
+    }
+
+    private String buildAiOpsTaskPrompt(String question) {
+        return "你是企业级 SRE，接到了智能运维排查请求。用户原始诉求如下：\n"
+                + question
+                + "\n\n请结合工具调用，执行**规划→执行→再规划**的闭环，并最终按照固定模板输出《告警分析报告》。禁止编造虚假数据，如连续多次查询失败需诚实反馈无法完成的原因。";
     }
 
     /**
