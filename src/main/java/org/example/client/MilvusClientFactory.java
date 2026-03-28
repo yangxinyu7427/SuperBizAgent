@@ -50,15 +50,27 @@ public class MilvusClientFactory {
             // 2. 检查并创建 biz collection（如果不存在）
             if (!collectionExists(client, MilvusConstants.MILVUS_COLLECTION_NAME)) {
                 logger.info("collection '{}' 不存在，正在创建...", MilvusConstants.MILVUS_COLLECTION_NAME);
-                createBizCollection(client);
+                createCollection(client, MilvusConstants.MILVUS_COLLECTION_NAME, "Business knowledge collection");
                 logger.info("成功创建 collection '{}'", MilvusConstants.MILVUS_COLLECTION_NAME);
                 
                 // 创建索引
-                createIndexes(client);
+                createIndexes(client, MilvusConstants.MILVUS_COLLECTION_NAME);
                 logger.info("成功创建索引");
             } else {
                 logger.info("collection '{}' 已存在", MilvusConstants.MILVUS_COLLECTION_NAME);
             }
+            loadCollection(client, MilvusConstants.MILVUS_COLLECTION_NAME);
+
+            if (!collectionExists(client, MilvusConstants.LONG_TERM_MEMORY_COLLECTION_NAME)) {
+                logger.info("collection '{}' 不存在，正在创建...", MilvusConstants.LONG_TERM_MEMORY_COLLECTION_NAME);
+                createCollection(client, MilvusConstants.LONG_TERM_MEMORY_COLLECTION_NAME, "Long term memory collection");
+                logger.info("成功创建 collection '{}'", MilvusConstants.LONG_TERM_MEMORY_COLLECTION_NAME);
+                createIndexes(client, MilvusConstants.LONG_TERM_MEMORY_COLLECTION_NAME);
+                logger.info("成功创建长期记忆索引");
+            } else {
+                logger.info("collection '{}' 已存在", MilvusConstants.LONG_TERM_MEMORY_COLLECTION_NAME);
+            }
+            loadCollection(client, MilvusConstants.LONG_TERM_MEMORY_COLLECTION_NAME);
 
             return client;
 
@@ -106,7 +118,7 @@ public class MilvusClientFactory {
     /**
      * 创建 biz collection
      */
-    private void createBizCollection(MilvusServiceClient client) {
+    private void createCollection(MilvusServiceClient client, String collectionName, String description) {
         // 定义字段
         FieldType idField = FieldType.newBuilder()
                 .withName("id")
@@ -143,8 +155,8 @@ public class MilvusClientFactory {
 
         // 创建 collection
         CreateCollectionParam createParam = CreateCollectionParam.newBuilder()
-                .withCollectionName(MilvusConstants.MILVUS_COLLECTION_NAME)
-                .withDescription("Business knowledge collection")
+                .withCollectionName(collectionName)
+                .withDescription(description)
                 .withSchema(schema)
                 .withShardsNum(MilvusConstants.DEFAULT_SHARD_NUMBER)
                 .build();
@@ -158,10 +170,10 @@ public class MilvusClientFactory {
     /**
      * 为 collection 创建索引
      */
-    private void createIndexes(MilvusServiceClient client) {
+    private void createIndexes(MilvusServiceClient client, String collectionName) {
         // 为 vector 字段创建索引（FloatVector 使用 IVF_FLAT 和 L2 距离）
         CreateIndexParam vectorIndexParam = CreateIndexParam.newBuilder()
-                .withCollectionName(MilvusConstants.MILVUS_COLLECTION_NAME)
+                .withCollectionName(collectionName)
                 .withFieldName("vector")
                 .withIndexType(IndexType.IVF_FLAT)
                 .withMetricType(MetricType.L2)  // L2 距离（欧氏距离）
@@ -175,5 +187,20 @@ public class MilvusClientFactory {
         }
         
         logger.info("成功为 vector 字段创建索引");
+    }
+
+    /**
+     * 加载 collection 以支持搜索和删除等操作
+     */
+    private void loadCollection(MilvusServiceClient client, String collectionName) {
+        R<RpcStatus> response = client.loadCollection(LoadCollectionParam.newBuilder()
+                .withCollectionName(collectionName)
+                .build());
+
+        if (response.getStatus() != 0 && response.getStatus() != 65535) {
+            throw new RuntimeException("加载 collection 失败: " + response.getMessage());
+        }
+
+        logger.info("collection '{}' 已加载", collectionName);
     }
 }

@@ -20,6 +20,11 @@ milvus:
   timeout: 10000
 
 spring:
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      timeout: 3000ms
   ai:
     dashscope:
       api-key: sk-5391acde52d44634b64978693dc7f79f  # 从环境变量读取或使用默认值
@@ -81,6 +86,13 @@ rag:
     vector-top-k: 10
     keyword-top-k: 10
     rrf-k: 60
+
+memory:
+  short-term:
+    max-window-size: 6
+    ttl-hours: 24
+  long-term:
+    top-k: 3
 
 # Prometheus 配置
 prometheus:

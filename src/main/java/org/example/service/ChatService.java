@@ -9,6 +9,7 @@ import org.example.agent.tool.DateTimeTools;
 import org.example.agent.tool.InternalDocsTools;
 import org.example.agent.tool.QueryLogsTools;
 import org.example.agent.tool.QueryMetricsTools;
+import org.example.dto.LongTermMemoryRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.ToolCallback;
@@ -86,7 +87,7 @@ public class ChatService {
      * @param history 历史消息列表
      * @return 完整的系统提示词
      */
-    public String buildSystemPrompt(List<Map<String, String>> history) {
+    public String buildSystemPrompt(List<Map<String, String>> history, List<LongTermMemoryRecord> longTermMemories) {
         StringBuilder systemPromptBuilder = new StringBuilder();
         
         // 基础系统提示
@@ -109,6 +110,22 @@ public class ChatService {
                 }
             }
             systemPromptBuilder.append("--- 对话历史结束 ---\n\n");
+        }
+
+        if (longTermMemories != null && !longTermMemories.isEmpty()) {
+            systemPromptBuilder.append("--- 用户画像 ---\n");
+            for (LongTermMemoryRecord memory : longTermMemories) {
+                if (memory.getKey() != null && memory.getValue() != null
+                        && !memory.getKey().isBlank() && !memory.getValue().isBlank()) {
+                    systemPromptBuilder.append(memory.getKey())
+                            .append(": ")
+                            .append(memory.getValue())
+                            .append("\n");
+                } else {
+                    systemPromptBuilder.append(memory.getContent()).append("\n");
+                }
+            }
+            systemPromptBuilder.append("--- 用户画像结束 ---\n\n");
         }
         
         systemPromptBuilder.append("请基于以上对话历史，回答用户的新问题。");

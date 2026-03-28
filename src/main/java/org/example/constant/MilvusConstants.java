@@ -11,6 +11,11 @@ public class MilvusConstants {
      * Milvus 集合名称
      */
     public static final String MILVUS_COLLECTION_NAME = "biz";
+
+    /**
+     * 长期记忆集合名称
+     */
+    public static final String LONG_TERM_MEMORY_COLLECTION_NAME = "user_memory";
     
     /**
      * 向量维度（豆包 embedding 模型的维度）
