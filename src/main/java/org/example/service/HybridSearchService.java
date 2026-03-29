@@ -2,6 +2,7 @@ package org.example.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.example.dto.ChatRequestContext;
 import org.example.dto.HybridSearchResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +26,7 @@ public class HybridSearchService {
     private final VectorSearchService vectorSearchService;
     private final KeywordSearchService keywordSearchService;
     private final ObjectMapper objectMapper;
+    private final QueryRewriteService queryRewriteService;
 
     @Value("${rag.hybrid.vector-top-k:10}")
     private int vectorTopK;
@@ -37,17 +39,26 @@ public class HybridSearchService {
 
     public HybridSearchService(VectorSearchService vectorSearchService,
                                KeywordSearchService keywordSearchService,
-                               ObjectMapper objectMapper) {
+                               ObjectMapper objectMapper,
+                               QueryRewriteService queryRewriteService) {
         this.vectorSearchService = vectorSearchService;
         this.keywordSearchService = keywordSearchService;
         this.objectMapper = objectMapper;
+        this.queryRewriteService = queryRewriteService;
     }
 
     public List<HybridSearchResult> search(String query, int finalTopK) {
+        return search(query, finalTopK, ChatRequestContext.empty());
+    }
+
+    public List<HybridSearchResult> search(String query,
+                                           int finalTopK,
+                                           ChatRequestContext requestContext) {
+        String rewrittenQuery = queryRewriteService.rewriteForSearch(query, requestContext);
         List<VectorSearchService.SearchResult> vectorResults =
-                vectorSearchService.searchSimilarDocuments(query, Math.max(finalTopK, vectorTopK));
+                vectorSearchService.searchSimilarDocuments(rewrittenQuery, Math.max(finalTopK, vectorTopK));
         List<HybridSearchResult> keywordResults =
-                keywordSearchService.search(query, Math.max(finalTopK, keywordTopK));
+                keywordSearchService.search(rewrittenQuery, Math.max(finalTopK, keywordTopK));
 
         Map<String, HybridSearchResult> merged = new LinkedHashMap<>();
 
@@ -88,7 +99,7 @@ public class HybridSearchService {
         }
 
         logger.info("混合检索完成: query={}, vectorCount={}, keywordCount={}, finalCount={}",
-                query, vectorResults.size(), keywordResults.size(), fusedResults.size());
+                rewrittenQuery, vectorResults.size(), keywordResults.size(), fusedResults.size());
         return fusedResults;
     }
 

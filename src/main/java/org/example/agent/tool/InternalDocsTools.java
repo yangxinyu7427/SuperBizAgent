@@ -1,15 +1,14 @@
 package org.example.agent.tool;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.example.dto.ChatRequestContext;
 import org.example.dto.HybridSearchResult;
 import org.example.service.HybridSearchService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 import java.util.List;
 
@@ -17,7 +16,6 @@ import java.util.List;
  * 内部文档查询工具
  * 使用 RAG (Retrieval-Augmented Generation) 从内部知识库检索相关文档
  */
-@Component
 public class InternalDocsTools {
     
     private static final Logger logger = LoggerFactory.getLogger(InternalDocsTools.class);
@@ -26,6 +24,7 @@ public class InternalDocsTools {
     public static final String TOOL_QUERY_INTERNAL_DOCS = "queryInternalDocs";
     
     private final HybridSearchService hybridSearchService;
+    private final ChatRequestContext requestContext;
     
     @Value("${rag.top-k:3}")
     private int topK = 3; // 默认值
@@ -36,9 +35,9 @@ public class InternalDocsTools {
      * 构造函数注入依赖
      * Spring 会自动注入 HybridSearchService
      */
-    @Autowired
-    public InternalDocsTools(HybridSearchService hybridSearchService) {
+    public InternalDocsTools(HybridSearchService hybridSearchService, ChatRequestContext requestContext) {
         this.hybridSearchService = hybridSearchService;
+        this.requestContext = requestContext == null ? ChatRequestContext.empty() : requestContext;
     }
     
     /**
@@ -59,7 +58,7 @@ public class InternalDocsTools {
         try {
             // 使用向量搜索服务检索相关文档
             List<HybridSearchResult> searchResults =
-                    hybridSearchService.search(query, topK);
+                    hybridSearchService.search(query, topK, requestContext);
             
             if (searchResults.isEmpty()) {
                 return "{\"status\": \"no_results\", \"message\": \"No relevant documents found in the knowledge base.\"}";

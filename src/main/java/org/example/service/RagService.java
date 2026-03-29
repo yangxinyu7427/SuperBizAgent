@@ -10,7 +10,9 @@ import com.alibaba.dashscope.exception.InputRequiredException;
 import com.alibaba.dashscope.exception.NoApiKeyException;
 import com.alibaba.dashscope.utils.Constants;
 import io.reactivex.Flowable;
+import org.example.dto.ChatRequestContext;
 import org.example.dto.HybridSearchResult;
+import org.example.dto.LongTermMemoryRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,12 +77,20 @@ public class RagService {
      * @param callback 流式回调接口
      */
     public void queryStream(String question, List<Map<String, String>> history, StreamCallback callback) {
+        queryStream(question, history, List.of(), callback);
+    }
+
+    public void queryStream(String question,
+                            List<Map<String, String>> history,
+                            List<LongTermMemoryRecord> longTermMemories,
+                            StreamCallback callback) {
         try {
             logger.info("收到 RAG 流式查询: {}", question);
+            ChatRequestContext requestContext = new ChatRequestContext(null, history, longTermMemories);
 
             // 1. 从向量数据库检索相关文档
             List<HybridSearchResult> searchResults =
-                hybridSearchService.search(question, topK);
+                hybridSearchService.search(question, topK, requestContext);
 
             // 发送检索结果
             callback.onSearchResults(searchResults);

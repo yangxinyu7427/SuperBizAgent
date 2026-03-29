@@ -10,12 +10,14 @@ import com.alibaba.cloud.ai.graph.streaming.OutputType;
 import com.alibaba.cloud.ai.graph.streaming.StreamingOutput;
 import lombok.Getter;
 import lombok.Setter;
+import org.example.dto.ChatRequestContext;
 import org.example.dto.IntentRoutingResult;
 import org.example.dto.LongTermMemoryRecord;
 import org.example.service.AiOpsService;
 import org.example.service.ChatService;
 import org.example.service.IntentRoutingService;
 import org.example.service.LongTermMemoryService;
+import org.example.service.QueryRewriteService;
 import org.example.service.ShortTermMemoryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,6 +63,9 @@ public class ChatController {
     @Autowired
     private IntentRoutingService intentRoutingService;
 
+    @Autowired
+    private QueryRewriteService queryRewriteService;
+
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     /**
@@ -92,8 +97,13 @@ public class ChatController {
             
             // 获取历史消息
             List<Map<String, String>> history = shortTermMemoryService.getHistory(sessionId);
-            List<LongTermMemoryRecord> longTermMemories =
+            List<LongTermMemoryRecord> seedMemories =
                     longTermMemoryService.searchRelevantMemories(sessionId, request.getQuestion());
+            ChatRequestContext seedContext = new ChatRequestContext(sessionId, history, seedMemories);
+            String memoryQuery = queryRewriteService.rewriteForMemory(request.getQuestion(), seedContext);
+            List<LongTermMemoryRecord> longTermMemories =
+                    longTermMemoryService.searchRelevantMemories(sessionId, memoryQuery);
+            ChatRequestContext requestContext = new ChatRequestContext(sessionId, history, longTermMemories);
             logger.info("会话历史消息对数: {}", history.size() / 2);
 
             // 创建 DashScope API 和 ChatModel
@@ -109,8 +119,8 @@ public class ChatController {
             String systemPrompt = chatService.buildSystemPrompt(history, longTermMemories);
             
             // 创建 ReactAgent
-            ReactAgent agent = chatService.createReactAgent(chatModel, systemPrompt);
-            
+            ReactAgent agent = chatService.createReactAgent(chatModel, systemPrompt, requestContext);
+
             // 执行对话
             String fullAnswer = chatService.executeChat(agent, request.getQuestion());
             
@@ -145,7 +155,8 @@ public class ChatController {
 
             ToolCallback[] toolCallbacks = tools.getToolCallbacks();
             String taskPrompt = buildAiOpsTaskPrompt(request.getQuestion());
-            Optional<OverAllState> stateOptional = aiOpsService.executeAiOpsAnalysis(chatModel, toolCallbacks, taskPrompt);
+            ChatRequestContext requestContext = ChatRequestContext.empty();
+            Optional<OverAllState> stateOptional = aiOpsService.executeAiOpsAnalysis(chatModel, toolCallbacks, taskPrompt, requestContext);
             if (stateOptional.isEmpty()) {
                 return ResponseEntity.ok(ApiResponse.success(ChatResponse.error("多 Agent 编排未获取到有效结果")));
             }
@@ -224,8 +235,13 @@ public class ChatController {
                 
                 // 获取历史消息
                 List<Map<String, String>> history = shortTermMemoryService.getHistory(sessionId);
-                List<LongTermMemoryRecord> longTermMemories =
+                List<LongTermMemoryRecord> seedMemories =
                         longTermMemoryService.searchRelevantMemories(sessionId, request.getQuestion());
+                ChatRequestContext seedContext = new ChatRequestContext(sessionId, history, seedMemories);
+                String memoryQuery = queryRewriteService.rewriteForMemory(request.getQuestion(), seedContext);
+                List<LongTermMemoryRecord> longTermMemories =
+                        longTermMemoryService.searchRelevantMemories(sessionId, memoryQuery);
+                ChatRequestContext requestContext = new ChatRequestContext(sessionId, history, longTermMemories);
                 logger.info("ReactAgent 会话历史消息对数: {}", history.size() / 2);
 
                 // 创建 DashScope API 和 ChatModel
@@ -241,11 +257,11 @@ public class ChatController {
                 String systemPrompt = chatService.buildSystemPrompt(history, longTermMemories);
                 
                 // 创建 ReactAgent
-                ReactAgent agent = chatService.createReactAgent(chatModel, systemPrompt);
+                ReactAgent agent = chatService.createReactAgent(chatModel, systemPrompt, requestContext);
                 
                 // 用于累积完整答案
                 StringBuilder fullAnswerBuilder = new StringBuilder();
-                
+
                 // 使用 agent.stream() 进行流式对话
                 Flux<NodeOutput> stream = agent.stream(request.getQuestion());
                 
@@ -372,7 +388,8 @@ public class ChatController {
                 emitter.send(SseEmitter.event().name("message").data(SseMessage.content("正在读取告警并拆解任务...\n")));
                 
                 // 调用 AiOpsService 执行分析流程
-                Optional<OverAllState> overAllStateOptional = aiOpsService.executeAiOpsAnalysis(chatModel, toolCallbacks, taskPrompt);
+                Optional<OverAllState> overAllStateOptional =
+                        aiOpsService.executeAiOpsAnalysis(chatModel, toolCallbacks, taskPrompt, ChatRequestContext.empty());
 
                 if (overAllStateOptional.isEmpty()) {
                     emitter.send(SseEmitter.event().name("message")

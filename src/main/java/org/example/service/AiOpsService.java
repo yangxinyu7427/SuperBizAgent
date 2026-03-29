@@ -9,6 +9,7 @@ import org.example.agent.tool.DateTimeTools;
 import org.example.agent.tool.InternalDocsTools;
 import org.example.agent.tool.QueryLogsTools;
 import org.example.agent.tool.QueryMetricsTools;
+import org.example.dto.ChatRequestContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -32,7 +33,7 @@ public class AiOpsService {
     private DateTimeTools dateTimeTools;
 
     @Autowired
-    private InternalDocsTools internalDocsTools;
+    private HybridSearchService hybridSearchService;
 
     @Autowired
     private QueryMetricsTools queryMetricsTools;
@@ -50,17 +51,24 @@ public class AiOpsService {
      */
     public Optional<OverAllState> executeAiOpsAnalysis(DashScopeChatModel chatModel, ToolCallback[] toolCallbacks) throws GraphRunnerException {
         String taskPrompt = "你是企业级 SRE，接到了自动化告警排查任务。请结合工具调用，执行**规划→执行→再规划**的闭环，并最终按照固定模板输出《告警分析报告》。禁止编造虚假数据，如连续多次查询失败需诚实反馈无法完成的原因。";
-        return executeAiOpsAnalysis(chatModel, toolCallbacks, taskPrompt);
+        return executeAiOpsAnalysis(chatModel, toolCallbacks, taskPrompt, ChatRequestContext.empty());
     }
 
     public Optional<OverAllState> executeAiOpsAnalysis(DashScopeChatModel chatModel,
                                                        ToolCallback[] toolCallbacks,
                                                        String taskPrompt) throws GraphRunnerException {
+        return executeAiOpsAnalysis(chatModel, toolCallbacks, taskPrompt, ChatRequestContext.empty());
+    }
+
+    public Optional<OverAllState> executeAiOpsAnalysis(DashScopeChatModel chatModel,
+                                                       ToolCallback[] toolCallbacks,
+                                                       String taskPrompt,
+                                                       ChatRequestContext requestContext) throws GraphRunnerException {
         logger.info("开始执行 AI Ops 多 Agent 协作流程");
 
         // 构建 Planner 和 Executor Agent
-        ReactAgent plannerAgent = buildPlannerAgent(chatModel, toolCallbacks);
-        ReactAgent executorAgent = buildExecutorAgent(chatModel, toolCallbacks);
+        ReactAgent plannerAgent = buildPlannerAgent(chatModel, toolCallbacks, requestContext);
+        ReactAgent executorAgent = buildExecutorAgent(chatModel, toolCallbacks, requestContext);
 
         // 构建 Supervisor Agent
         SupervisorAgent supervisorAgent = SupervisorAgent.builder()
@@ -102,13 +110,15 @@ public class AiOpsService {
     /**
      * 构建 Planner Agent
      */
-    private ReactAgent buildPlannerAgent(DashScopeChatModel chatModel, ToolCallback[] toolCallbacks) {
+    private ReactAgent buildPlannerAgent(DashScopeChatModel chatModel,
+                                         ToolCallback[] toolCallbacks,
+                                         ChatRequestContext requestContext) {
         return ReactAgent.builder()
                 .name("planner_agent")
                 .description("负责拆解告警、规划与再规划步骤")
                 .model(chatModel)
                 .systemPrompt(buildPlannerPrompt())
-                .methodTools(buildMethodToolsArray())
+                .methodTools(buildMethodToolsArray(requestContext))
                 .tools(toolCallbacks)
                 .outputKey("planner_plan")
                 .build();
@@ -117,13 +127,15 @@ public class AiOpsService {
     /**
      * 构建 Executor Agent
      */
-    private ReactAgent buildExecutorAgent(DashScopeChatModel chatModel, ToolCallback[] toolCallbacks) {
+    private ReactAgent buildExecutorAgent(DashScopeChatModel chatModel,
+                                          ToolCallback[] toolCallbacks,
+                                          ChatRequestContext requestContext) {
         return ReactAgent.builder()
                 .name("executor_agent")
                 .description("负责执行 Planner 的首个步骤并及时反馈")
                 .model(chatModel)
                 .systemPrompt(buildExecutorPrompt())
-                .methodTools(buildMethodToolsArray())
+                .methodTools(buildMethodToolsArray(requestContext))
                 .tools(toolCallbacks)
                 .outputKey("executor_feedback")
                 .build();
@@ -133,7 +145,8 @@ public class AiOpsService {
      * 动态构建方法工具数组
      * 根据 cls.mock-enabled 决定是否包含 QueryLogsTools
      */
-    private Object[] buildMethodToolsArray() {
+    private Object[] buildMethodToolsArray(ChatRequestContext requestContext) {
+        InternalDocsTools internalDocsTools = new InternalDocsTools(hybridSearchService, requestContext);
         if (queryLogsTools != null) {
             // Mock 模式：包含 QueryLogsTools
             return new Object[]{dateTimeTools, internalDocsTools, queryMetricsTools, queryLogsTools};

@@ -9,6 +9,7 @@ import org.example.agent.tool.DateTimeTools;
 import org.example.agent.tool.InternalDocsTools;
 import org.example.agent.tool.QueryLogsTools;
 import org.example.agent.tool.QueryMetricsTools;
+import org.example.dto.ChatRequestContext;
 import org.example.dto.LongTermMemoryRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,7 +32,7 @@ public class ChatService {
     private static final Logger logger = LoggerFactory.getLogger(ChatService.class);
 
     @Autowired
-    private InternalDocsTools internalDocsTools;
+    private HybridSearchService hybridSearchService;
 
     @Autowired
     private DateTimeTools dateTimeTools;
@@ -137,7 +138,8 @@ public class ChatService {
      * 动态构建方法工具数组
      * 根据 cls.mock-enabled 决定是否包含 QueryLogsTools
      */
-    public Object[] buildMethodToolsArray() {
+    public Object[] buildMethodToolsArray(ChatRequestContext requestContext) {
+        InternalDocsTools internalDocsTools = new InternalDocsTools(hybridSearchService, requestContext);
         if (queryLogsTools != null) {
             // Mock 模式：包含 QueryLogsTools
             return new Object[]{dateTimeTools, internalDocsTools, queryMetricsTools, queryLogsTools};
@@ -171,12 +173,12 @@ public class ChatService {
      * @param systemPrompt 系统提示词
      * @return 配置好的 ReactAgent
      */
-    public ReactAgent createReactAgent(DashScopeChatModel chatModel, String systemPrompt) {
+    public ReactAgent createReactAgent(DashScopeChatModel chatModel, String systemPrompt, ChatRequestContext requestContext) {
         return ReactAgent.builder()
                 .name("intelligent_assistant")
                 .model(chatModel)
                 .systemPrompt(systemPrompt)
-                .methodTools(buildMethodToolsArray())
+                .methodTools(buildMethodToolsArray(requestContext))
                 .tools(getToolCallbacks())
                 .build();
     }
