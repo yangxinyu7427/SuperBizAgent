@@ -97,13 +97,14 @@ public class ChatController {
             
             // 获取历史消息
             List<Map<String, String>> history = shortTermMemoryService.getHistory(sessionId);
+            String conversationSummary = shortTermMemoryService.getConversationSummary(sessionId);
             List<LongTermMemoryRecord> seedMemories =
                     longTermMemoryService.searchRelevantMemories(sessionId, request.getQuestion());
-            ChatRequestContext seedContext = new ChatRequestContext(sessionId, history, seedMemories);
+            ChatRequestContext seedContext = new ChatRequestContext(sessionId, conversationSummary, history, seedMemories);
             String memoryQuery = queryRewriteService.rewriteForMemory(request.getQuestion(), seedContext);
             List<LongTermMemoryRecord> longTermMemories =
                     longTermMemoryService.searchRelevantMemories(sessionId, memoryQuery);
-            ChatRequestContext requestContext = new ChatRequestContext(sessionId, history, longTermMemories);
+            ChatRequestContext requestContext = new ChatRequestContext(sessionId, conversationSummary, history, longTermMemories);
             logger.info("会话历史消息对数: {}", history.size() / 2);
 
             // 创建 DashScope API 和 ChatModel
@@ -116,7 +117,7 @@ public class ChatController {
             logger.info("开始 ReactAgent 对话（支持自动工具调用）");
             
             // 构建系统提示词（包含历史消息）
-            String systemPrompt = chatService.buildSystemPrompt(history, longTermMemories);
+            String systemPrompt = chatService.buildSystemPrompt(conversationSummary, history, longTermMemories);
             
             // 创建 ReactAgent
             ReactAgent agent = chatService.createReactAgent(chatModel, systemPrompt, requestContext);
@@ -235,13 +236,14 @@ public class ChatController {
                 
                 // 获取历史消息
                 List<Map<String, String>> history = shortTermMemoryService.getHistory(sessionId);
+                String conversationSummary = shortTermMemoryService.getConversationSummary(sessionId);
                 List<LongTermMemoryRecord> seedMemories =
                         longTermMemoryService.searchRelevantMemories(sessionId, request.getQuestion());
-                ChatRequestContext seedContext = new ChatRequestContext(sessionId, history, seedMemories);
+                ChatRequestContext seedContext = new ChatRequestContext(sessionId, conversationSummary, history, seedMemories);
                 String memoryQuery = queryRewriteService.rewriteForMemory(request.getQuestion(), seedContext);
                 List<LongTermMemoryRecord> longTermMemories =
                         longTermMemoryService.searchRelevantMemories(sessionId, memoryQuery);
-                ChatRequestContext requestContext = new ChatRequestContext(sessionId, history, longTermMemories);
+                ChatRequestContext requestContext = new ChatRequestContext(sessionId, conversationSummary, history, longTermMemories);
                 logger.info("ReactAgent 会话历史消息对数: {}", history.size() / 2);
 
                 // 创建 DashScope API 和 ChatModel
@@ -254,7 +256,7 @@ public class ChatController {
                 logger.info("开始 ReactAgent 流式对话（支持自动工具调用）");
                 
                 // 构建系统提示词（包含历史消息）
-                String systemPrompt = chatService.buildSystemPrompt(history, longTermMemories);
+                String systemPrompt = chatService.buildSystemPrompt(conversationSummary, history, longTermMemories);
                 
                 // 创建 ReactAgent
                 ReactAgent agent = chatService.createReactAgent(chatModel, systemPrompt, requestContext);

@@ -86,7 +86,7 @@ public class RagService {
                             StreamCallback callback) {
         try {
             logger.info("收到 RAG 流式查询: {}", question);
-            ChatRequestContext requestContext = new ChatRequestContext(null, history, longTermMemories);
+            ChatRequestContext requestContext = new ChatRequestContext(null, "", history, longTermMemories);
 
             // 1. 从向量数据库检索相关文档
             List<HybridSearchResult> searchResults =

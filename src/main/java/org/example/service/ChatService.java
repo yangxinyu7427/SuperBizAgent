@@ -88,7 +88,9 @@ public class ChatService {
      * @param history 历史消息列表
      * @return 完整的系统提示词
      */
-    public String buildSystemPrompt(List<Map<String, String>> history, List<LongTermMemoryRecord> longTermMemories) {
+    public String buildSystemPrompt(String conversationSummary,
+                                    List<Map<String, String>> history,
+                                    List<LongTermMemoryRecord> longTermMemories) {
         StringBuilder systemPromptBuilder = new StringBuilder();
         
         // 基础系统提示
@@ -98,6 +100,12 @@ public class ChatService {
         systemPromptBuilder.append("当用户需要查询 Prometheus 告警、监控指标或系统告警状态时，使用 queryPrometheusAlerts 工具。\n");
         systemPromptBuilder.append("当用户需要查询腾讯云日志时，请调用腾讯云mcp服务查询,默认查询地域ap-guangzhou,查询时间范围为近一个月。\n\n");
         
+        if (conversationSummary != null && !conversationSummary.isBlank()) {
+            systemPromptBuilder.append("--- 会话摘要 ---\n");
+            systemPromptBuilder.append(conversationSummary).append("\n");
+            systemPromptBuilder.append("--- 会话摘要结束 ---\n\n");
+        }
+
         // 添加历史消息
         if (!history.isEmpty()) {
             systemPromptBuilder.append("--- 对话历史 ---\n");

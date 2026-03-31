@@ -111,6 +111,11 @@ public class QueryRewriteService {
         List<String> sections = new ArrayList<>();
         sections.add("当前问题:\n" + question.trim());
 
+        String conversationSummary = requestContext == null ? "" : requestContext.getConversationSummary();
+        if (conversationSummary != null && !conversationSummary.isBlank()) {
+            sections.add("会话摘要:\n" + conversationSummary.trim());
+        }
+
         List<Map<String, String>> history = requestContext == null ? List.of() : requestContext.getHistory();
         if (history != null && !history.isEmpty()) {
             StringBuilder historyText = new StringBuilder();
