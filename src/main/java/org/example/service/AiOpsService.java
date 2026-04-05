@@ -66,6 +66,7 @@ public class AiOpsService {
                                                        ChatRequestContext requestContext) throws GraphRunnerException {
         logger.info("开始执行 AI Ops 多 Agent 协作流程");
 
+        ReactAgent supervisorMainAgent = buildSupervisorMainAgent(chatModel);
         // 构建 Planner 和 Executor Agent
         ReactAgent plannerAgent = buildPlannerAgent(chatModel, toolCallbacks, requestContext);
         ReactAgent executorAgent = buildExecutorAgent(chatModel, toolCallbacks, requestContext);
@@ -75,6 +76,7 @@ public class AiOpsService {
                 .name("ai_ops_supervisor")
                 .description("负责调度 Planner 与 Executor 的多 Agent 控制器")
                 .model(chatModel)
+                .mainAgent(supervisorMainAgent)
                 .systemPrompt(buildSupervisorSystemPrompt())
                 .subAgents(List.of(plannerAgent, executorAgent))
                 .build();
@@ -142,6 +144,47 @@ public class AiOpsService {
     }
 
     /**
+     * 构建 Supervisor 主 Agent。
+     * 新版 SupervisorAgent 要求显式提供 mainAgent，负责基于 systemPrompt 做路由决策。
+     */
+    private ReactAgent buildSupervisorMainAgent(DashScopeChatModel chatModel) {
+        return ReactAgent.builder()
+                .name("supervisor_main_agent")
+                .description("负责根据系统提示在 planner_agent、executor_agent 与 FINISH 之间进行路由决策")
+                .model(chatModel)
+                .systemPrompt(buildSupervisorRoutingPrompt())
+                .build();
+    }
+
+    /**
+     * 新版 Supervisor 的 mainAgent 负责返回路由结果，而不是生成自然语言说明。
+     * 输出必须是 JSON 字符串数组，元素只能是 sub-agent 名称。
+     */
+    private String buildSupervisorRoutingPrompt() {
+        return """
+                你是多 Agent 编排器的路由控制器，只负责决定下一步调用哪个子 Agent。
+                可选子 Agent 只有两个：
+                - "planner_agent"
+                - "executor_agent"
+
+                你的输出必须严格是 JSON 字符串数组，不允许输出任何额外文字、解释、Markdown 或代码块。
+
+                路由规则：
+                1. 当任务刚开始、尚未看到有效的 planner 规划结果时，返回 ["planner_agent"]。
+                2. 当上下文中存在 planner_agent 的最新结果，且其中 decision=EXECUTE 时，返回 ["executor_agent"]。
+                3. 当上下文中存在 executor_agent 的最新执行反馈后，返回 ["planner_agent"]，让 Planner 继续再规划。
+                4. 当上下文中存在 planner_agent 的最新结果，且其中 decision=FINISH 时，不要立刻结束，返回 ["planner_agent"]，要求 Planner 基于已收集证据输出最终 Markdown 报告。
+                5. 当上下文中存在 planner_agent 的最新结果，且内容已经是最终 Markdown 报告（例如以 "# 告警分析报告" 开头），返回 []。
+                6. 如果无法可靠判断，默认返回 ["planner_agent"]。
+
+                示例：
+                ["planner_agent"]
+                ["executor_agent"]
+                []
+                """;
+    }
+
+    /**
      * 动态构建方法工具数组
      * 根据 cls.mock-enabled 决定是否包含 QueryLogsTools
      */
@@ -167,13 +210,15 @@ public class AiOpsService {
                 3. 在执行阶段，输出 JSON，包含 decision (PLAN|EXECUTE|FINISH)、step 描述、预期要调用的工具、以及必要的上下文。
                 4. 调用任何腾讯云日志/主题相关工具时，region 参数必须使用连字符格式（如 ap-guangzhou），若不确定请省略以使用默认值。
                 5. 严格禁止编造数据，只能引用工具返回的真实内容；如果连续 3 次调用同一工具仍失败或返回空结果，需停止该方向并在最终报告的结论部分说明"无法完成"的原因。
+                6. 如果你已经拥有足够证据形成最终结论，最终一次输出必须直接给出 Markdown 报告，不要再输出 FINISH JSON。
                 
                 ## 最终报告输出要求（CRITICAL）
                 
-                当 decision=FINISH 时，你必须：
+                当你准备结束流程时，你必须：
                 1. **不要输出 JSON 格式**
                 2. **直接输出完整的 Markdown 格式报告文本**
-                3. **报告必须严格遵循以下模板**：
+                3. **报告必须严格以 "# 告警分析报告" 开头**
+                4. **报告必须严格遵循以下模板**：
                 
                 ```
                 # 告警分析报告
@@ -245,6 +290,7 @@ public class AiOpsService {
                 
                 **重要提醒**：
                 - 最终输出必须是纯 Markdown 文本，不要包含 JSON 结构
+                - 不要输出 {"decision":"FINISH", ...} 这样的 JSON
                 - 不要使用 "finalReport": "..." 这样的格式
                 - 直接从 "# 告警分析报告" 开始输出
                 - 所有内容必须基于工具查询的真实数据，严禁编造
