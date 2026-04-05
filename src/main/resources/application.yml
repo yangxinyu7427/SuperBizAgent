@@ -86,6 +86,9 @@ rag:
     vector-top-k: 10
     keyword-top-k: 10
     rrf-k: 60
+    vector-weight: 1.0
+    keyword-weight: 0.2
+    keyword-min-score: 1.5
 
 memory:
   short-term:

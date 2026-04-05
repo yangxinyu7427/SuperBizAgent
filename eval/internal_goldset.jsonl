@@ -1,0 +1,94 @@
+{"id":"cpu_001","question":"CPU使用率过高告警的触发条件是什么？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:1"],"category":"concept","difficulty":"easy","notes":"告警定义"}
+{"id":"cpu_002","question":"CPU使用率过高会导致哪些问题？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:2"],"category":"concept","difficulty":"easy","notes":"问题描述"}
+{"id":"cpu_003","question":"CPU告警出现后应该查哪个日志主题？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:5","cpu_high_usage:7"],"category":"runbook","difficulty":"easy","notes":"排查步骤里的日志主题"}
+{"id":"cpu_004","question":"CPU 使用率过高时，排查进程需要关注哪些信息？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:6"],"category":"troubleshooting","difficulty":"medium","notes":"进程分析信息"}
+{"id":"cpu_005","question":"如果是死循环导致 CPU 飙高，应该怎么处理？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:9"],"category":"troubleshooting","difficulty":"medium","notes":"原因1"}
+{"id":"cpu_006","question":"流量突增导致 CPU 高时的处理方案是什么？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:10"],"category":"troubleshooting","difficulty":"medium","notes":"原因2"}
+{"id":"cpu_007","question":"CPU 使用率过高后 5 分钟内要立即做什么？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:14"],"category":"runbook","difficulty":"easy","notes":"紧急处理"}
+
+{"id":"disk_001","question":"磁盘使用率过高告警的阈值是多少？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:1"],"category":"concept","difficulty":"easy","notes":"告警定义"}
+{"id":"disk_002","question":"磁盘满了会带来哪些影响？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:2"],"category":"concept","difficulty":"easy","notes":"问题描述"}
+{"id":"disk_003","question":"磁盘使用率高时应该查什么日志？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:5","disk_high_usage:6"],"category":"runbook","difficulty":"easy","notes":"日志主题和查询条件"}
+{"id":"disk_004","question":"日志文件过大导致磁盘满时怎么快速清理？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:9"],"category":"troubleshooting","difficulty":"medium","notes":"原因1"}
+{"id":"disk_005","question":"临时文件堆积应该怎么处理？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:10"],"category":"troubleshooting","difficulty":"medium","notes":"原因2"}
+{"id":"disk_006","question":"Docker 占用大量磁盘空间时怎么清理？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:14"],"category":"troubleshooting","difficulty":"medium","notes":"原因6"}
+{"id":"disk_007","question":"排查磁盘使用率时有哪些常用命令？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:20","disk_high_usage:21","disk_high_usage:22","disk_high_usage:23","disk_high_usage:24"],"category":"faq","difficulty":"easy","notes":"命令清单"}
+{"id":"disk_008","question":"磁盘使用率告警后 5 分钟内的立即操作是什么？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:16"],"category":"runbook","difficulty":"easy","notes":"紧急处理"}
+
+{"id":"memory_001","question":"内存使用率过高告警的触发条件是什么？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:1"],"category":"concept","difficulty":"easy","notes":"告警定义"}
+{"id":"memory_002","question":"内存使用率过高会导致什么问题？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:2"],"category":"concept","difficulty":"easy","notes":"问题描述"}
+{"id":"memory_003","question":"内存告警出现时应该查哪些日志？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:5","memory_high_usage:6"],"category":"runbook","difficulty":"easy","notes":"系统监控日志和应用日志"}
+{"id":"memory_004","question":"如果怀疑是内存泄漏，排查和处理步骤是什么？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:9"],"category":"troubleshooting","difficulty":"medium","notes":"原因1"}
+{"id":"memory_005","question":"缓存配置不当导致内存高时怎么处理？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:11"],"category":"config","difficulty":"medium","notes":"原因3"}
+{"id":"memory_006","question":"JVM 参数配置不合理时应该调整什么？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:13"],"category":"config","difficulty":"medium","notes":"原因5"}
+{"id":"memory_007","question":"内存高的时候 5 分钟内应该先做什么？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:15"],"category":"runbook","difficulty":"easy","notes":"紧急处理"}
+{"id":"memory_008","question":"怎么看 JVM 内存和生成堆转储文件？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:21","memory_high_usage:22"],"category":"faq","difficulty":"easy","notes":"相关命令"}
+
+{"id":"service_001","question":"服务不可用告警的触发条件是什么？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:1"],"category":"concept","difficulty":"easy","notes":"告警定义"}
+{"id":"service_002","question":"服务不可用时应该优先查哪些日志？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:5","service_unavailable:6","service_unavailable:7"],"category":"runbook","difficulty":"easy","notes":"排查步骤"}
+{"id":"service_003","question":"如果应用崩溃或无法启动，应该怎么恢复服务？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:9"],"category":"troubleshooting","difficulty":"medium","notes":"原因1"}
+{"id":"service_004","question":"数据库连接失败导致服务不可用时怎么处理？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:10"],"category":"troubleshooting","difficulty":"medium","notes":"原因2"}
+{"id":"service_005","question":"依赖服务故障时如何做降级和隔离？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:11"],"category":"troubleshooting","difficulty":"medium","notes":"原因3"}
+{"id":"service_006","question":"服务不可用后的前 1 分钟、5 分钟、15 分钟分别要做什么？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:16","service_unavailable:17","service_unavailable:18"],"category":"runbook","difficulty":"hard","notes":"紧急处理流程"}
+{"id":"service_007","question":"服务恢复后需要怎么验证？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:20"],"category":"runbook","difficulty":"easy","notes":"验证步骤"}
+{"id":"service_008","question":"服务故障多久还没恢复需要升级到技术总监或 CTO？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:25"],"category":"faq","difficulty":"easy","notes":"升级机制"}
+
+{"id":"slow_001","question":"服务响应时间过长告警的触发条件是什么？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:1"],"category":"concept","difficulty":"easy","notes":"告警定义"}
+{"id":"slow_002","question":"慢响应问题应该优先查哪些日志主题？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:5","slow_response:6","slow_response:7"],"category":"runbook","difficulty":"easy","notes":"应用日志、慢查询日志、系统资源"}
+{"id":"slow_003","question":"数据库慢查询导致响应时间长时怎么处理？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:9"],"category":"troubleshooting","difficulty":"medium","notes":"原因1"}
+{"id":"slow_004","question":"外部 API 调用超时导致响应慢时应该怎么做？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:10"],"category":"troubleshooting","difficulty":"medium","notes":"原因2"}
+{"id":"slow_005","question":"缓存失效或缓存穿透导致响应慢时怎么办？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:12"],"category":"troubleshooting","difficulty":"medium","notes":"原因4"}
+{"id":"slow_006","question":"响应时间过长后 5 分钟内和 30 分钟内的处置动作是什么？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:16","slow_response:17"],"category":"runbook","difficulty":"medium","notes":"紧急处理措施"}
+{"id":"slow_007","question":"性能优化时应该检查哪些指标和清单项？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:20","slow_response:21"],"category":"faq","difficulty":"medium","notes":"优化检查清单和监控指标"}
+{"id":"cpu_008","question":"CPU 告警查系统日志时，地域、日志主题和查询条件应该怎么填？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:5"],"category":"config","difficulty":"medium","notes":"步骤2参数要求"}
+{"id":"cpu_009","question":"CPU 飙高时还要查应用日志，应该查哪个日志主题、看什么级别？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:7"],"category":"config","difficulty":"medium","notes":"步骤4参数要求"}
+{"id":"cpu_010","question":"CPU 使用率周期性升高，怀疑定时任务打架，该怎么处理？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:11"],"category":"troubleshooting","difficulty":"medium","notes":"原因3"}
+{"id":"cpu_011","question":"如果 CPU 高是慢 SQL 引起的，后续应该查什么和怎么优化？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:12"],"category":"troubleshooting","difficulty":"medium","notes":"原因4"}
+{"id":"cpu_012","question":"CPU 告警处理完成后，怎么确认已经恢复正常？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:17"],"category":"faq","difficulty":"easy","notes":"验证步骤"}
+{"id":"disk_009","question":"排查磁盘告警时，system-metrics 这条日志应该怎么查？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:5"],"category":"config","difficulty":"medium","notes":"步骤2参数要求"}
+{"id":"disk_010","question":"应用报 No space left on device 时，应该去哪个日志主题检索？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:6"],"category":"config","difficulty":"easy","notes":"步骤3参数要求"}
+{"id":"disk_011","question":"磁盘占满后需要先看哪些占用来源？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:7"],"category":"runbook","difficulty":"easy","notes":"步骤4分析项"}
+{"id":"disk_012","question":"如果是备份文件把磁盘撑满了，应该怎么清理和优化？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:12"],"category":"troubleshooting","difficulty":"medium","notes":"原因4"}
+{"id":"disk_013","question":"应用缓存文件太多导致磁盘紧张，推荐怎么处理？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:13"],"category":"troubleshooting","difficulty":"medium","notes":"原因5"}
+{"id":"disk_014","question":"磁盘告警恢复后要验证哪些检查项？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:30"],"category":"faq","difficulty":"easy","notes":"验证步骤"}
+{"id":"memory_009","question":"内存告警查 system-metrics 时，应该带什么查询条件？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:5"],"category":"config","difficulty":"medium","notes":"步骤2参数要求"}
+{"id":"memory_010","question":"应用日志里出现 OutOfMemoryError 或 GC overhead，下一步应该怎么查？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:6","memory_high_usage:7"],"category":"runbook","difficulty":"medium","notes":"日志和分析项"}
+{"id":"memory_011","question":"如果是流量突增把对象打爆了，内存高的时候应该怎么处置？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:10"],"category":"troubleshooting","difficulty":"medium","notes":"原因2"}
+{"id":"memory_012","question":"大文件处理把内存打满了，文档建议怎么优化？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:12"],"category":"troubleshooting","difficulty":"medium","notes":"原因4"}
+{"id":"memory_013","question":"内存告警处理后，正常状态应该满足哪些验证条件？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:18"],"category":"faq","difficulty":"easy","notes":"验证步骤"}
+{"id":"memory_014","question":"想看 GC 日志应该用什么命令？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:23"],"category":"faq","difficulty":"easy","notes":"相关工具命令"}
+{"id":"service_009","question":"服务不可用时查 application-logs，需要什么时间范围和查询条件？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:5"],"category":"config","difficulty":"medium","notes":"步骤2参数要求"}
+{"id":"service_010","question":"如果怀疑是系统重启、crash 或 oom kill，应该查哪个日志主题？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:6"],"category":"runbook","difficulty":"easy","notes":"步骤3参数要求"}
+{"id":"service_011","question":"排查服务不可用时，依赖服务状态主要看哪些关键词？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:7"],"category":"config","difficulty":"easy","notes":"步骤4参数要求"}
+{"id":"service_012","question":"最近刚改过配置，服务就挂了，应该怎么处理？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:12"],"category":"troubleshooting","difficulty":"medium","notes":"原因4"}
+{"id":"service_013","question":"如果是磁盘满、端口占用或 OOM 导致服务不可用，优先怎么处理？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:13"],"category":"troubleshooting","difficulty":"medium","notes":"原因5"}
+{"id":"service_014","question":"服务不可用如果是网络故障，排查和切流动作有哪些？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:14"],"category":"troubleshooting","difficulty":"medium","notes":"原因6"}
+{"id":"slow_008","question":"慢响应查 application-logs 时，地域、时间范围和查询条件怎么写？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:5"],"category":"config","difficulty":"medium","notes":"步骤2参数要求"}
+{"id":"slow_009","question":"如果怀疑数据库慢查询，应该去哪个日志主题查什么条件？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:6"],"category":"config","difficulty":"easy","notes":"步骤3参数要求"}
+{"id":"slow_010","question":"慢响应时系统资源要重点看哪些指标？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:7"],"category":"runbook","difficulty":"easy","notes":"步骤4参数要求"}
+{"id":"slow_011","question":"CPU 不高但接口很慢，可能是外部 API 超时，这种情况怎么降级？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:10"],"category":"troubleshooting","difficulty":"hard","notes":"原因2 口语化问法"}
+{"id":"slow_012","question":"代码性能问题导致响应慢时，文档建议怎么做性能分析和代码优化？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:11"],"category":"troubleshooting","difficulty":"medium","notes":"原因3"}
+{"id":"slow_013","question":"系统资源不足引起慢响应时，应该先扩容、均衡还是限流？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:13"],"category":"troubleshooting","difficulty":"medium","notes":"原因5"}
+{"id":"slow_014","question":"慢响应恢复后，验证通过的标准是什么？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:19"],"category":"faq","difficulty":"easy","notes":"验证步骤"}
+{"id":"cpu_lex_001","question":"HighCPUUsage 是什么告警名？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:1"],"category":"faq","difficulty":"easy","notes":"精确告警名 token"}
+{"id":"cpu_lex_002","question":"CPU 告警在 system-metrics 里要查 `cpu_usage > 80 AND service_name:*` 吗？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:5"],"category":"config","difficulty":"medium","notes":"精确查询语句"}
+{"id":"cpu_lex_003","question":"CPU 高了以后 application-logs 里主要看 `level:ERROR OR level:WARN` 吗？","gold_doc_hashes":["cpu_high_usage"],"gold_chunk_keys":["cpu_high_usage:7"],"category":"config","difficulty":"medium","notes":"精确日志级别"}
+{"id":"disk_lex_001","question":"HighDiskUsage 对应的告警是什么？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:1"],"category":"faq","difficulty":"easy","notes":"精确告警名 token"}
+{"id":"disk_lex_002","question":"磁盘排查时是不是要在 system-metrics 里查 `disk_usage > 80 OR filesystem:full`？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:5"],"category":"config","difficulty":"medium","notes":"精确查询语句"}
+{"id":"disk_lex_003","question":"日志里出现 `No space left on device` 应该对应哪类排查文档？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:6"],"category":"faq","difficulty":"medium","notes":"精确错误文案"}
+{"id":"disk_lex_004","question":"处理日志暴涨导致磁盘满，文档里提到要启用 `logrotate` 吗？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:9"],"category":"config","difficulty":"medium","notes":"精确工具名"}
+{"id":"disk_lex_005","question":"清理 Docker 磁盘占用时，命令是不是 `docker image prune -a`？","gold_doc_hashes":["disk_high_usage"],"gold_chunk_keys":["disk_high_usage:14"],"category":"faq","difficulty":"easy","notes":"精确命令"}
+{"id":"memory_lex_001","question":"HighMemoryUsage 是哪个告警？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:1"],"category":"faq","difficulty":"easy","notes":"精确告警名 token"}
+{"id":"memory_lex_002","question":"内存监控日志里推荐的查询语句是不是 `memory_usage > 85 OR oom_kill:true`？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:5"],"category":"config","difficulty":"medium","notes":"精确查询语句"}
+{"id":"memory_lex_003","question":"应用日志里如果搜 `OutOfMemoryError OR GC overhead`，对应哪一步？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:6"],"category":"runbook","difficulty":"medium","notes":"精确错误文案"}
+{"id":"memory_lex_004","question":"查看 JVM 堆内存是不是用 `jmap -heap <pid>`？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:21"],"category":"faq","difficulty":"easy","notes":"精确命令"}
+{"id":"memory_lex_005","question":"生成 heap.hprof 的命令是不是 `jmap -dump:format=b,file=heap.hprof <pid>`？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:22"],"category":"faq","difficulty":"easy","notes":"精确命令"}
+{"id":"memory_lex_006","question":"看 GC 频率建议跑 `jstat -gc <pid> 1000` 吗？","gold_doc_hashes":["memory_high_usage"],"gold_chunk_keys":["memory_high_usage:23"],"category":"faq","difficulty":"easy","notes":"精确命令"}
+{"id":"service_lex_001","question":"ServiceUnavailable 是哪个故障告警？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:1"],"category":"faq","difficulty":"easy","notes":"精确告警名 token"}
+{"id":"service_lex_002","question":"服务不可用时 application-logs 的查询条件是不是 `level:ERROR OR level:FATAL OR status:500`？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:5"],"category":"config","difficulty":"medium","notes":"精确查询语句"}
+{"id":"service_lex_003","question":"如果怀疑是重启或宕机，system-events 里要查 `event:restart OR event:crash OR event:oom_kill` 吗？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:6"],"category":"config","difficulty":"medium","notes":"精确查询语句"}
+{"id":"service_lex_004","question":"排查依赖时 query 里会直接搜 `downstream_service OR database OR redis OR mq` 吗？","gold_doc_hashes":["service_unavailable"],"gold_chunk_keys":["service_unavailable:7"],"category":"config","difficulty":"medium","notes":"精确依赖关键字"}
+{"id":"slow_lex_001","question":"SlowResponse 是哪个告警名？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:1"],"category":"faq","difficulty":"easy","notes":"精确告警名 token"}
+{"id":"slow_lex_002","question":"慢响应排查在 application-logs 里是不是查 `response_time:>3000 OR slow_query:true`？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:5"],"category":"config","difficulty":"medium","notes":"精确查询语句"}
+{"id":"slow_lex_003","question":"数据库慢查询日志主题是不是 `database-slow-query`，条件是 `query_time:>1000`？","gold_doc_hashes":["slow_response"],"gold_chunk_keys":["slow_response:6"],"category":"config","difficulty":"medium","notes":"精确日志主题和条件"}
+{"id":"region_lex_001","question":"这些 runbook 里的默认地域是不是 `ap-guangzhou`？","gold_doc_hashes":["cpu_high_usage","disk_high_usage","memory_high_usage","service_unavailable","slow_response"],"gold_chunk_keys":["cpu_high_usage:5","disk_high_usage:5","memory_high_usage:5","service_unavailable:5","slow_response:5"],"category":"faq","difficulty":"hard","notes":"跨文档精确地域 token"}

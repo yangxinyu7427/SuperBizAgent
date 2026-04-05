@@ -18,7 +18,7 @@ YELLOW = \033[0;33m
 RED = \033[0;31m
 NC = \033[0m # No Color
 
-.PHONY: help init start stop restart check upload clean up down status wait
+.PHONY: help init start stop restart check upload clean up down status wait ragbench-eval rebuild-internal-index
 
 # 默认目标：显示帮助信息
 help:
@@ -34,12 +34,28 @@ help:
 	@echo "  $(YELLOW)make restart$(NC) - 重启 Spring Boot 服务"
 	@echo "  $(YELLOW)make check$(NC)   - 检查服务器是否运行"
 	@echo "  $(YELLOW)make upload$(NC)  - 上传 aiops-docs 目录下的所有文档"
+	@echo "  $(YELLOW)make rebuild-internal-index$(NC) - 重建内部文档索引（Milvus + ES）"
+	@echo "  $(YELLOW)make ragbench-eval$(NC) - 一键执行 RAGBench chunk-level 召回对比评测"
 	@echo "  $(YELLOW)make clean$(NC)   - 清理临时文件"
 	@echo ""
 	@echo "使用示例："
 	@echo "  1. 一键初始化: make init"
 	@echo "  2. 手动启动: make up && make start && make upload"
 	@echo "  3. 停止服务: make stop && make down"
+	@echo "  4. RAGBench 评测: make ragbench-eval SUBSET=hotpotqa MAX_SAMPLES=100"
+
+ragbench-eval:
+	@bash eval/ragbench/run_chunk_eval.sh \
+		--subset "$(or $(SUBSET),hotpotqa)" \
+		--split "$(or $(SPLIT),test)" \
+		--max-samples "$(or $(MAX_SAMPLES),100)" \
+		--top-k "$(or $(TOP_K),10)" \
+		--base-url "$(or $(BASE_URL),$(SERVER_URL))"
+
+rebuild-internal-index:
+	@bash eval/rebuild_internal_index.sh \
+		--base-url "$(or $(BASE_URL),$(SERVER_URL))" \
+		--docs-dir "$(or $(DOCS_DIR),aiops-docs)"
 
 # 一键初始化：启动Docker → 启动服务 → 检查服务 → 上传文档
 init:

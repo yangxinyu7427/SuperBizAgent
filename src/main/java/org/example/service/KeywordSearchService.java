@@ -15,6 +15,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Elasticsearch 关键词检索服务
@@ -24,6 +27,7 @@ public class KeywordSearchService {
 
     private static final Logger logger = LoggerFactory.getLogger(KeywordSearchService.class);
     private static final MediaType APPLICATION_JSON_UTF8 = new MediaType("application", "json", StandardCharsets.UTF_8);
+    private static final Pattern LEXICAL_TOKEN_PATTERN = Pattern.compile("[A-Za-z0-9_:\\-./<>]+");
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -69,24 +73,83 @@ public class KeywordSearchService {
     }
 
     private Map<String, Object> buildSearchRequest(String normalizedQuery, int limit) {
-        Map<String, Object> query = Map.of(
+        List<Object> shouldClauses = new ArrayList<>();
+        shouldClauses.add(Map.of(
                 "multi_match", Map.of(
                         "query", normalizedQuery,
                         "fields", List.of("title^4.0", "document_name^3.0", "content^1.0"),
                         "type", "best_fields",
-                        "operator", "and"
+                        "operator", "or",
+                        "minimum_should_match", "60%"
                 )
-        );
+        ));
+        shouldClauses.add(Map.of(
+                "multi_match", Map.of(
+                        "query", normalizedQuery,
+                        "fields", List.of("title^6.0", "document_name^4.0", "content^2.0"),
+                        "type", "phrase",
+                        "slop", 1,
+                        "boost", 2.0
+                )
+        ));
+
+        for (String token : extractLexicalTokens(normalizedQuery)) {
+            shouldClauses.add(Map.of(
+                    "wildcard", Map.of(
+                            "title_raw", Map.of(
+                                    "value", "*" + token + "*",
+                                    "boost", 8.0
+                            )
+                    )
+            ));
+            shouldClauses.add(Map.of(
+                    "wildcard", Map.of(
+                            "document_name_raw", Map.of(
+                                    "value", "*" + token + "*",
+                                    "boost", 6.0
+                            )
+                    )
+            ));
+            shouldClauses.add(Map.of(
+                    "wildcard", Map.of(
+                            "content_raw", Map.of(
+                                    "value", "*" + token + "*",
+                                    "boost", 3.0
+                            )
+                    )
+            ));
+        }
 
         Map<String, Object> request = new HashMap<>();
         request.put("size", limit);
         request.put("track_total_hits", false);
-        request.put("query", query);
+        request.put("query", Map.of(
+                "bool", Map.of(
+                        "should", shouldClauses,
+                        "minimum_should_match", 1
+                )
+        ));
         request.put("sort", List.of(
                 Map.of("_score", "desc"),
                 Map.of("updated_at", "desc")
         ));
         return request;
+    }
+
+    private List<String> extractLexicalTokens(String normalizedQuery) {
+        Matcher matcher = LEXICAL_TOKEN_PATTERN.matcher(normalizedQuery);
+        List<String> tokens = new ArrayList<>();
+        while (matcher.find()) {
+            String token = matcher.group().toLowerCase(Locale.ROOT);
+            if (token.length() < 3) {
+                continue;
+            }
+            tokens.add(token);
+            if (tokens.size() >= 5) {
+                break;
+            }
+        }
+        return tokens;
     }
 
     @SuppressWarnings("unchecked")

@@ -37,6 +37,15 @@ public class HybridSearchService {
     @Value("${rag.hybrid.rrf-k:60}")
     private int rrfK;
 
+    @Value("${rag.hybrid.vector-weight:1.0}")
+    private double vectorWeight;
+
+    @Value("${rag.hybrid.keyword-weight:0.2}")
+    private double keywordWeight;
+
+    @Value("${rag.hybrid.keyword-min-score:1.5}")
+    private double keywordMinScore;
+
     public HybridSearchService(VectorSearchService vectorSearchService,
                                KeywordSearchService keywordSearchService,
                                ObjectMapper objectMapper,
@@ -54,11 +63,20 @@ public class HybridSearchService {
     public List<HybridSearchResult> search(String query,
                                            int finalTopK,
                                            ChatRequestContext requestContext) {
-        String rewrittenQuery = queryRewriteService.rewriteForSearch(query, requestContext);
+        return search(query, finalTopK, requestContext, true);
+    }
+
+    public List<HybridSearchResult> search(String query,
+                                           int finalTopK,
+                                           ChatRequestContext requestContext,
+                                           boolean rewriteQuery) {
+        String rewrittenQuery = rewriteQuery
+                ? queryRewriteService.rewriteForSearch(query, requestContext)
+                : query;
         List<VectorSearchService.SearchResult> vectorResults =
                 vectorSearchService.searchSimilarDocuments(rewrittenQuery, Math.max(finalTopK, vectorTopK));
         List<HybridSearchResult> keywordResults =
-                keywordSearchService.search(rewrittenQuery, Math.max(finalTopK, keywordTopK));
+                filterKeywordResults(keywordSearchService.search(rewrittenQuery, Math.max(finalTopK, keywordTopK)));
 
         Map<String, HybridSearchResult> merged = new LinkedHashMap<>();
 
@@ -66,7 +84,7 @@ public class HybridSearchService {
             VectorSearchService.SearchResult vectorResult = vectorResults.get(i);
             HybridSearchResult mergedResult = merged.computeIfAbsent(vectorResult.getId(), id -> convertVectorResult(vectorResult));
             mergedResult.setVectorScore((double) vectorResult.getScore());
-            mergedResult.setFusedScore(defaultScore(mergedResult.getFusedScore()) + rrfScore(i + 1));
+            mergedResult.setFusedScore(defaultScore(mergedResult.getFusedScore()) + weightedRrfScore(i + 1, vectorWeight));
             mergedResult.setRetrievalSource(updateRetrievalSource(mergedResult.getRetrievalSource(), "vector"));
         }
 
@@ -74,7 +92,7 @@ public class HybridSearchService {
             HybridSearchResult keywordResult = keywordResults.get(i);
             HybridSearchResult mergedResult = merged.computeIfAbsent(keywordResult.getId(), id -> keywordResult);
             mergedResult.setKeywordScore(keywordResult.getKeywordScore());
-            mergedResult.setFusedScore(defaultScore(mergedResult.getFusedScore()) + rrfScore(i + 1));
+            mergedResult.setFusedScore(defaultScore(mergedResult.getFusedScore()) + weightedRrfScore(i + 1, keywordWeight));
             mergedResult.setRetrievalSource(updateRetrievalSource(mergedResult.getRetrievalSource(), "keyword"));
 
             if (mergedResult.getDocumentName() == null) {
@@ -101,6 +119,22 @@ public class HybridSearchService {
         logger.info("混合检索完成: query={}, vectorCount={}, keywordCount={}, finalCount={}",
                 rewrittenQuery, vectorResults.size(), keywordResults.size(), fusedResults.size());
         return fusedResults;
+    }
+
+    private List<HybridSearchResult> filterKeywordResults(List<HybridSearchResult> keywordResults) {
+        if (keywordResults == null || keywordResults.isEmpty()) {
+            return List.of();
+        }
+
+        List<HybridSearchResult> filtered = keywordResults.stream()
+                .filter(result -> defaultScore(result.getKeywordScore()) >= keywordMinScore)
+                .toList();
+
+        if (filtered.size() != keywordResults.size()) {
+            logger.info("关键词结果已过滤: before={}, after={}, minScore={}",
+                    keywordResults.size(), filtered.size(), keywordMinScore);
+        }
+        return filtered;
     }
 
     private HybridSearchResult convertVectorResult(VectorSearchService.SearchResult vectorResult) {
@@ -138,6 +172,10 @@ public class HybridSearchService {
 
     private double rrfScore(int rank) {
         return 1.0 / (rrfK + rank);
+    }
+
+    private double weightedRrfScore(int rank, double weight) {
+        return weight * rrfScore(rank);
     }
 
     private double defaultScore(Double score) {
