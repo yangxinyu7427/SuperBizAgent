@@ -4,118 +4,173 @@ This file tells coding agents how to work in this repository.
 
 ## Purpose
 
-`SuperBizAgent` is a Spring Boot application that combines:
+`SuperBizAgent` is a Spring Boot application for two closely related flows:
 
-- RAG chat based on DashScope + Milvus
-- AIOps multi-agent analysis flows
-- A simple static web UI under `src/main/resources/static`
+- RAG chat with hybrid retrieval
+- AIOps analysis with multi-agent orchestration
 
-The main goal when editing this repo is to keep the application runnable end-to-end, not just locally compile isolated classes.
+The repo is not just a library. Most changes affect runtime wiring, HTTP contracts, tool registration, or infrastructure startup. Optimize for keeping the whole app runnable end-to-end.
 
 ## Stack
 
 - Java 24
 - Maven
 - Spring Boot 3.5.x
-- Spring AI / DashScope
+- Spring AI + DashScope
 - Milvus
-- Static frontend served by Spring Boot
+- Elasticsearch
+- Redis
+- Static frontend served from Spring Boot
 
 ## Repo Map
 
-Core backend paths:
+### Backend entrypoints
 
 - `src/main/java/org/example/controller/ChatController.java`
-  Main API entry for `/api/chat`, `/api/chat_stream`, `/api/ai_ops`, session APIs.
+  Main API controller for `/api/chat`, `/api/chat_stream`, `/api/ai_ops`, session clear, session lookup.
+- `src/main/java/org/example/controller/FileUploadController.java`
+  Handles `/api/upload` and triggers indexing after upload.
+- `src/main/java/org/example/controller/MilvusCheckController.java`
+  Health check endpoint at `/milvus/health`.
+
+### Core services
+
 - `src/main/java/org/example/service/ChatService.java`
-  Builds chat model, system prompt, tool wiring, ReactAgent setup.
+  Builds the standard ReactAgent, system prompt, tool wiring, and DashScope chat model.
 - `src/main/java/org/example/service/AiOpsService.java`
-  Planner / Executor / Supervisor multi-agent orchestration.
+  Builds Planner / Executor / Supervisor multi-agent orchestration and extracts the final report.
+- `src/main/java/org/example/service/IntentRoutingService.java`
+  Decides whether a question should route to normal chat or AIOps.
+- `src/main/java/org/example/service/HybridSearchService.java`
+  Main retrieval composition for vector + keyword search.
 - `src/main/java/org/example/service/VectorIndexService.java`
-  Indexes uploaded files into Milvus.
+  Upload indexing entrypoint.
 - `src/main/java/org/example/service/VectorSearchService.java`
-  Vector retrieval path.
-- `src/main/java/org/example/service/RagService.java`
-  RAG generation flow.
+- `src/main/java/org/example/service/KeywordSearchService.java`
+- `src/main/java/org/example/service/QueryRewriteService.java`
+- `src/main/java/org/example/service/ConversationSummaryService.java`
+- `src/main/java/org/example/service/ShortTermMemoryService.java`
+- `src/main/java/org/example/service/LongTermMemoryService.java`
+- `src/main/java/org/example/service/DocumentChunkService.java`
+- `src/main/java/org/example/service/KnowledgeChunkStoreService.java`
+- `src/main/java/org/example/service/VectorEmbeddingService.java`
+
+### Tooling and integration
+
+- `src/main/java/org/example/agent/tool/DateTimeTools.java`
+- `src/main/java/org/example/agent/tool/InternalDocsTools.java`
+- `src/main/java/org/example/agent/tool/QueryMetricsTools.java`
+- `src/main/java/org/example/agent/tool/QueryLogsTools.java`
 - `src/main/java/org/example/client/MilvusClientFactory.java`
-  Milvus connection and collection bootstrap.
-- `src/main/java/org/example/agent/tool/*`
-  Agent tool implementations.
+- `src/main/java/org/example/config/*.java`
 
-Core config and assets:
+### Frontend and content
 
-- `src/main/resources/application.yml`
-  Main runtime configuration.
-- `vector-database.yml`
-  Docker Compose file for Milvus-related services.
-- `src/main/resources/static/app.js`
-  Frontend logic. If API contracts change, this file usually needs to change too.
 - `src/main/resources/static/index.html`
+- `src/main/resources/static/app.js`
 - `src/main/resources/static/styles.css`
-- `Makefile`
-  Local dev shortcuts.
-
-Knowledge base content:
-
+- `src/main/resources/application.yml`
 - `aiops-docs/*.md`
+- `vector-database.yml`
+- `Makefile`
+
+## Runtime Model
+
+There are several coupled subsystems:
+
+1. Chat flow
+   `ChatController` -> intent routing -> memory lookup / rewrite -> `ChatService` -> ReactAgent -> tool calls -> memory writeback
+2. AIOps flow
+   `ChatController` or `/api/ai_ops` -> `AiOpsService` -> Planner / Executor / Supervisor -> Markdown report
+3. Upload and indexing flow
+   `/api/upload` -> local file write -> `VectorIndexService` -> chunking / embedding / storage
+4. Retrieval flow
+   Hybrid search combines Milvus vector retrieval with Elasticsearch keyword retrieval
+
+When you change one of these flows, check adjacent services. This codebase has meaningful cross-file coupling.
 
 ## How To Run
 
-Assume the app runs on port `9900`.
+### Required local services
 
-### Local dependencies
+The app expects these dependencies in local development:
 
-At minimum, Milvus must be running before the Spring Boot app starts, because the app creates the Milvus client eagerly during startup.
+- Milvus
+- Elasticsearch
+- Redis
 
-Start Milvus stack:
+The repo uses `vector-database.yml` for infrastructure startup. Read it before changing container names, ports, or health assumptions.
+
+### Preferred startup
+
+```bash
+make init
+```
+
+### Manual startup
 
 ```bash
 docker compose -f vector-database.yml up -d
 ```
 
-Build:
-
 ```bash
 mvn -DskipTests package
 ```
 
-Run:
-
 ```bash
-mvn spring-boot:run
+java -jar target/super-biz-agent-1.0-SNAPSHOT.jar \
+  --spring.ai.mcp.client.enabled=false \
+  --prometheus.mock-enabled=true \
+  --cls.mock-enabled=true
 ```
 
 Open:
 
 - App: `http://localhost:9900`
 - Milvus health: `http://localhost:9900/milvus/health`
+- Elasticsearch: `http://localhost:9200`
 - Attu: `http://localhost:8000`
 
-### Makefile shortcuts
+## Makefile Workflow
 
+The `Makefile` is part of the developer contract, not a convenience script only.
+
+Important targets:
+
+- `make init`
 - `make up`
 - `make start`
 - `make wait`
 - `make upload`
-- `make init`
+- `make stop`
+- `make down`
+- `make check`
 
-Read the `Makefile` before changing startup behavior. If you change ports or health checks, update `Makefile` too.
+If you change startup arguments, jar name, health checks, or dependency assumptions, update `Makefile` too.
 
 ## Required Validation
 
-For backend changes, run:
+For most backend changes:
 
 ```bash
 mvn -DskipTests package
 ```
 
-If the change affects runtime wiring, also validate:
+For runtime wiring changes:
 
 ```bash
 curl http://localhost:9900/milvus/health
 ```
 
-If the change affects chat or upload flows, also test one of:
+For upload or indexing changes:
+
+```bash
+curl -X POST http://localhost:9900/api/upload \
+  -F "file=@aiops-docs/cpu_high_usage.md" \
+  -H "Accept: application/json"
+```
+
+For chat response contract changes:
 
 ```bash
 curl -X POST http://localhost:9900/api/chat \
@@ -123,144 +178,153 @@ curl -X POST http://localhost:9900/api/chat \
   -d '{"Id":"test","Question":"什么是向量数据库？"}'
 ```
 
-```bash
-curl -X POST http://localhost:9900/api/upload \
-  -F "file=@aiops-docs/cpu_high_usage.md"
-```
+For streaming or AIOps changes, verify in browser or with an SSE client against:
 
-If frontend behavior depends on the API response shape, manually verify the page at `http://localhost:9900`.
+- `/api/chat_stream`
+- `/api/ai_ops`
+
+If frontend behavior depends on changed response fields, manually verify `http://localhost:9900`.
 
 ## Editing Rules For This Repo
 
-### 1. Do not break the API shape casually
+### 1. Do not casually change API shapes
 
-The frontend is tightly coupled to the current REST/SSE response formats.
+The static frontend is tightly coupled to current response formats.
 
-If you change:
+If you change any of these endpoints, inspect and usually update `src/main/resources/static/app.js`:
 
 - `/api/chat`
 - `/api/chat_stream`
 - `/api/ai_ops`
 - `/api/upload`
-- session response JSON
+- session-related APIs
+- SSE event names or payloads
 
-then inspect and update:
+### 2. Treat `ChatController` as high risk
 
-- `src/main/resources/static/app.js`
-
-### 2. Treat `ChatController` as a high-risk file
-
-`ChatController` currently mixes:
+It currently owns:
 
 - request validation
-- session handling
-- streaming behavior
-- API response models
+- intent routing
+- chat / AIOps split
+- SSE streaming behavior
+- session and memory wiring
+- response DTO nesting
 
-When making substantial changes, prefer extracting logic into services instead of adding more state into the controller.
+Prefer extracting logic to services instead of increasing controller complexity.
 
-### 3. Milvus is startup-critical
+### 3. Memory features are cross-cutting
 
-The app constructs the Milvus client at startup. If Milvus is down, startup can fail.
+Normal chat depends on:
 
-If you change:
+- short-term history
+- conversation summary
+- long-term memory lookup
+- query rewriting for memory retrieval
 
-- `MilvusConfig`
-- `MilvusClientFactory`
-- collection schema
-- vector dimensions
+If you change memory DTOs, summary generation, or history persistence, validate both sync and streaming chat paths.
 
-then validate both startup and upload/index flows.
+### 4. Retrieval changes have product-level impact
 
-### 4. Prompt/tool changes affect behavior broadly
+Hybrid search currently spans vector and keyword retrieval.
 
-Changes in these files can alter both normal chat and AIOps behavior:
+If you change any of these, validate actual answer quality and upload/index behavior:
+
+- chunking
+- embedding model or vector dimensions
+- Milvus collection schema
+- Elasticsearch index schema or query strategy
+- hybrid ranking logic
+
+### 5. Tool registration affects both chat and AIOps
+
+Changes in these files have broad behavioral impact:
 
 - `src/main/java/org/example/service/ChatService.java`
 - `src/main/java/org/example/service/AiOpsService.java`
 - `src/main/java/org/example/agent/tool/*`
+- `src/main/java/org/example/config/ToolConfig.java`
 
-Do not change prompts or tool registration casually without checking both:
+Be careful with:
 
-- regular chat
-- AIOps flow
+- method tools vs MCP tools
+- mock mode vs real MCP mode
+- tool names referenced by prompts
+- region / parameter formatting assumptions in prompts
 
-### 5. Keep config externalized
+### 6. AIOps output format is contractual
 
-Do not commit real secrets in `application.yml`.
+`AiOpsService` instructs the planner to emit a final Markdown report in a fixed structure.
 
-Use environment variables for:
+If you change prompts, agent names, output keys, or report extraction logic, verify that:
 
-- `DASHSCOPE_API_KEY`
-- database credentials
+- the supervisor still completes
+- `extractFinalReport` still finds the final text
+- the final response is Markdown, not JSON
+
+### 7. Upload behavior is overwrite-based
+
+`FileUploadController` writes using the original filename and overwrites existing files before re-indexing.
+
+If you change upload semantics, inspect for consequences in:
+
+- duplicate handling
+- incremental indexing assumptions
+- local file paths under `uploads/`
+
+### 8. Keep config externalized
+
+Do not introduce new hard-coded secrets.
+
+Use environment-variable-backed config for:
+
+- DashScope API credentials
 - Redis credentials
-- any MCP endpoint or token that should not be public
+- Elasticsearch connection details
+- MCP endpoints and tokens
+- any new third-party service credentials
 
-If you add new sensitive config, wire it through `${ENV_VAR:default}` style placeholders.
+### 9. Keep docs in sync with workflow changes
 
-### 6. Keep changes coherent across startup files
+If you materially change developer workflow or infrastructure assumptions, update:
 
-If you change ports, hostnames, or infrastructure dependencies, update all affected places:
-
-- `src/main/resources/application.yml`
-- `vector-database.yml`
-- `Makefile`
 - `README.md`
-- this `AGENT.md` if the developer workflow changed materially
+- `Makefile`
+- `vector-database.yml`
+- this `AGENT.md`
 
 ## Preferred Implementation Patterns
 
-### For new backend features
+### Backend
 
-- Put business logic in `service/`
 - Keep controllers thin
-- Use config classes or `application.yml` properties for tunables
-- Prefer adding DTOs/entities over ad-hoc `Map<String, Object>` if the model is stable
+- Put business logic in `service/`
+- Prefer stable DTOs over ad-hoc maps for durable contracts
+- Use config properties for tunables
 
-### For state or memory features
+### Frontend
 
-- Do not store long-lived session state only in controller fields
-- Prefer dedicated services for memory/session persistence
-- Separate short-term session context from long-term historical knowledge
+- Keep `app.js` aligned with backend contracts
+- Avoid introducing new frontend build tooling unless explicitly requested
+- Preserve static-file simplicity unless there is a strong reason not to
 
-### For frontend changes
+### Infra and config
 
-- Preserve the current single-page static app approach unless explicitly changing architecture
-- If backend messages or event types change, update `app.js` in the same change
+- Keep local-dev defaults runnable
+- Avoid changing ports casually
+- Preserve `make init` as the easiest happy path
 
-## Known Caveats
+## Common Pitfalls
 
-- `application.yml` may contain environment-specific values. Clean that up instead of relying on local secrets being committed.
-- MCP configuration may cause startup or runtime behavior to depend on external services. If you need a stable local run, make MCP optional via config.
-- The current app has no full automated test suite. Runtime validation matters.
-- This workspace may not be a Git repository in the current environment. Do not assume `git status` is available.
+- Updating backend response fields without updating `static/app.js`
+- Changing tool prompts or names and breaking agent behavior indirectly
+- Modifying Milvus or embedding settings without rechecking indexing
+- Breaking `Makefile` health assumptions
+- Returning JSON where the AIOps flow expects final Markdown
+- Forgetting that sync chat and streaming chat share logic but not identical control flow
 
-## Good First Places To Look
+## When In Doubt
 
-For chat/session work:
-
-- `src/main/java/org/example/controller/ChatController.java`
-- `src/main/java/org/example/service/ChatService.java`
-
-For AIOps behavior:
-
-- `src/main/java/org/example/service/AiOpsService.java`
-- `src/main/java/org/example/agent/tool/QueryMetricsTools.java`
-- `src/main/java/org/example/agent/tool/QueryLogsTools.java`
-
-For RAG/indexing:
-
-- `src/main/java/org/example/service/VectorIndexService.java`
-- `src/main/java/org/example/service/VectorSearchService.java`
-- `src/main/java/org/example/service/VectorEmbeddingService.java`
-- `src/main/java/org/example/service/RagService.java`
-
-## Definition Of Done
-
-A change is not done unless all of the following are true:
-
-- The code builds with `mvn -DskipTests package`
-- Startup instructions still match reality
-- Any changed API contract is reflected in the static frontend
-- Any changed infra dependency is reflected in compose/config/docs
-- No real secret was introduced into committed config
+- Read the controller and adjacent services before editing
+- Prefer small coherent changes over broad prompt or architecture churn
+- Validate with real runtime commands, not compile-only confidence
