@@ -23,6 +23,7 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -62,16 +63,20 @@ public class LongTermMemoryService {
         this.chatService = chatService;
     }
 
+    @Async("memoryTaskExecutor")
     public void saveMemory(String sessionId, String userQuestion, String aiAnswer) {
         try {
+            logger.info("开始异步抽取长期记忆: sessionId={}", sessionId);
             List<ProfileFact> facts = extractProfileFactsWithModel(userQuestion, aiAnswer);
             if (facts.isEmpty()) {
+                logger.info("未提取到可持久化的长期记忆: sessionId={}", sessionId);
                 return;
             }
 
             for (ProfileFact fact : facts) {
                 upsertProfileFact(sessionId, fact);
             }
+            logger.info("长期记忆异步抽取完成: sessionId={}, factCount={}", sessionId, facts.size());
         } catch (Exception e) {
             logger.warn("写入长期记忆失败: sessionId={}, error={}", sessionId, e.getMessage());
         }
