@@ -4,6 +4,7 @@ import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatModel;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.agent.ReactAgent;
 import com.alibaba.cloud.ai.graph.agent.flow.agent.SupervisorAgent;
+import com.alibaba.cloud.ai.graph.agent.hook.skills.SkillsAgentHook;
 import com.alibaba.cloud.ai.graph.exception.GraphRunnerException;
 import org.example.agent.tool.DateTimeTools;
 import org.example.agent.tool.InternalDocsTools;
@@ -40,6 +41,9 @@ public class AiOpsService {
 
     @Autowired(required = false)  // Mock 模式下才注册
     private QueryLogsTools queryLogsTools;
+
+    @Autowired(required = false)
+    private SkillsAgentHook plannerSkillsHook;
 
     /**
      * 执行 AI Ops 告警分析流程
@@ -115,15 +119,20 @@ public class AiOpsService {
     private ReactAgent buildPlannerAgent(DashScopeChatModel chatModel,
                                          ToolCallback[] toolCallbacks,
                                          ChatRequestContext requestContext) {
-        return ReactAgent.builder()
+        var builder = ReactAgent.builder()
                 .name("planner_agent")
                 .description("负责拆解告警、规划与再规划步骤")
                 .model(chatModel)
                 .systemPrompt(buildPlannerPrompt())
                 .methodTools(buildMethodToolsArray(requestContext))
                 .tools(toolCallbacks)
-                .outputKey("planner_plan")
-                .build();
+                .outputKey("planner_plan");
+
+        if (plannerSkillsHook != null) {
+            builder.hooks(plannerSkillsHook);
+        }
+
+        return builder.build();
     }
 
     /**
@@ -211,6 +220,7 @@ public class AiOpsService {
                 4. 调用任何腾讯云日志/主题相关工具时，region 参数必须使用连字符格式（如 ap-guangzhou），若不确定请省略以使用默认值。
                 5. 严格禁止编造数据，只能引用工具返回的真实内容；如果连续 3 次调用同一工具仍失败或返回空结果，需停止该方向并在最终报告的结论部分说明"无法完成"的原因。
                 6. 如果你已经拥有足够证据形成最终结论，最终一次输出必须直接给出 Markdown 报告，不要再输出 FINISH JSON。
+                7. 如果当前会话暴露了 skills 列表且存在与 AIOps 排查相关的 skill，在首轮规划前优先调用 read_skill 读取该 skill，再基于 skill 指引制定计划。
                 
                 ## 最终报告输出要求（CRITICAL）
                 
