@@ -29,4 +29,21 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    @Bean(name = "loadGeneratorExecutor")
+    public Executor loadGeneratorExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setThreadNamePrefix("load-generator-");
+        executor.setCorePoolSize(4);
+        executor.setMaxPoolSize(8);
+        executor.setQueueCapacity(500);
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(10);
+        executor.setRejectedExecutionHandler((runnable, threadPoolExecutor) -> {
+            logger.warn("压测触发任务被拒绝，线程池繁忙");
+            throw new IllegalStateException("压测触发线程池繁忙");
+        });
+        executor.initialize();
+        return executor;
+    }
 }

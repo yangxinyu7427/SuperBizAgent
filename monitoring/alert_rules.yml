@@ -1,0 +1,38 @@
+groups:
+  - name: superbiz-agent-alerts
+    rules:
+      - alert: HighCPUUsage
+        expr: mock_system_cpu_usage_percent > 80
+        for: 10s
+        labels:
+          severity: warning
+          service: mock-order-service
+        annotations:
+          description: "模拟业务系统 CPU 使用率持续高于 80%，当前值 {{ $value }}%"
+
+      - alert: HighMemoryUsage
+        expr: mock_system_memory_usage_percent > 85
+        for: 10s
+        labels:
+          severity: warning
+          service: mock-order-service
+        annotations:
+          description: "模拟业务系统内存使用率持续高于 85%，当前值 {{ $value }}%"
+
+      - alert: SlowResponse
+        expr: mock_system_response_latency_ms > 3000
+        for: 10s
+        labels:
+          severity: critical
+          service: mock-order-service
+        annotations:
+          description: "模拟业务系统响应时间持续超过 3000ms，当前值 {{ $value }}ms"
+
+      - alert: ServiceUnavailable
+        expr: mock_system_up < 1
+        for: 10s
+        labels:
+          severity: critical
+          service: mock-order-service
+        annotations:
+          description: "模拟业务系统当前不可用"

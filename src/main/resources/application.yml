@@ -109,3 +109,24 @@ prometheus:
 # CLS 云日志服务配置
 cls:
   mock-enabled: true  # 是否启用 Mock 模式（用于测试，设为 true 返回与告警关联的模拟日志数据）
+
+mock-system:
+  load-generator:
+    enabled: true
+    initial-delay-ms: 15000
+    tick-interval-ms: 3000
+    requests-per-tick: 4
+    scenario-rotate-interval-ms: 45000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always
+  prometheus:
+    metrics:
+      export:
+        enabled: true

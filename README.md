@@ -201,6 +201,54 @@ make upload
 - `make start` 会先打包，再以 `java -jar` 方式后台启动应用
 - `vector-database.yml` 当前同时包含 `PostgreSQL`、`Milvus`、`MinIO`、`etcd`、`Attu`
 
+### 2.1 模拟业务系统并接入真实 Prometheus
+
+项目内置了一个可切换异常场景的模拟系统，暴露在以下接口：
+
+```bash
+GET  /mock-system/status
+POST /mock-system/scenario/{normal|cpu_high|memory_high|slow_response|service_down}
+GET  /mock-system/api/orders
+GET  /actuator/prometheus
+```
+
+应用同时内置了“自动压测触发器”，默认会在启动 15 秒后开始：
+
+- 每 3 秒发起一批模拟请求
+- 每批默认 4 个请求
+- 每 45 秒自动轮换一次场景
+- 场景序列为 `normal -> cpu_high -> normal -> memory_high -> normal -> slow_response -> normal -> service_down`
+
+启动方式：
+
+```bash
+# 1. 启动应用，关闭 Prometheus mock
+java -jar target/super-biz-agent-1.0-SNAPSHOT.jar \
+  --spring.ai.mcp.client.enabled=false \
+  --prometheus.mock-enabled=false \
+  --cls.mock-enabled=true
+
+# 2. 启动 Prometheus
+docker compose -f monitoring-compose.yml up -d
+
+# 3. 切换到高 CPU 场景
+curl -X POST http://localhost:9900/mock-system/scenario/cpu_high
+
+# 4. 查看模拟业务状态
+curl http://localhost:9900/mock-system/status
+
+# 5. 等待约 10 秒后查看 Prometheus 告警
+curl http://localhost:9090/api/v1/alerts
+```
+
+说明：
+
+- `monitoring/prometheus.yml` 抓取本机 `http://localhost:9900/actuator/prometheus`
+- `monitoring/alert_rules.yml` 预置了 `HighCPUUsage`、`HighMemoryUsage`、`SlowResponse`、`ServiceUnavailable`
+- 如果在 macOS 上运行 Docker Desktop，`host.docker.internal:9900` 可直接访问宿主机应用
+- 如需关闭自动压测，可追加 `--mock-system.load-generator.enabled=false`
+- 如需调节强度，可覆盖 `--mock-system.load-generator.requests-per-tick=10`
+
 
 ### 3. 使用示例
 
