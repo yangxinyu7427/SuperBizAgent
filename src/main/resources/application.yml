@@ -12,6 +12,7 @@ file:
     allowed-extensions: txt,md
 
 milvus:
+  enabled: false
   host: localhost
   port: 19530
   username: ""
@@ -71,6 +72,8 @@ dashscope:
 elasticsearch:
   url: ${ELASTICSEARCH_URL:http://localhost:9200}
   index: ${ELASTICSEARCH_INDEX:knowledge_chunk}
+  memory-index: ${ELASTICSEARCH_MEMORY_INDEX:user_memory}
+  vector-dimensions: 1024
 
 # 文档分片配置
 document:
@@ -83,6 +86,7 @@ rag:
   top-k: 3  # 检索返回的最相似文档数量
   model: "qwen3-max"  # 大语言模型名称
   hybrid:
+    engine: legacy
     vector-top-k: 10
     keyword-top-k: 10
     rrf-k: 60

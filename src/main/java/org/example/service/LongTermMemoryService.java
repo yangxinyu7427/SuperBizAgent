@@ -1,21 +1,11 @@
 package org.example.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.alibaba.cloud.ai.dashscope.api.DashScopeApi;
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatModel;
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
-import io.milvus.client.MilvusServiceClient;
-import io.milvus.grpc.MutationResult;
-import io.milvus.grpc.SearchResults;
-import io.milvus.grpc.FlushResponse;
-import io.milvus.param.R;
-import io.milvus.param.dml.DeleteParam;
-import io.milvus.param.dml.InsertParam;
-import io.milvus.param.dml.SearchParam;
-import io.milvus.param.collection.FlushParam;
-import io.milvus.response.SearchResultsWrapper;
-import org.example.constant.MilvusConstants;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
+import org.example.config.ElasticsearchProperties;
 import org.example.dto.LongTermMemoryRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,29 +13,30 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
- * 长期记忆服务，使用 Milvus 存储可召回记忆。
+ * 长期记忆服务，使用 Elasticsearch 存储可召回记忆。
  */
 @Service
 public class LongTermMemoryService {
 
     private static final Logger logger = LoggerFactory.getLogger(LongTermMemoryService.class);
+    private static final MediaType APPLICATION_JSON_UTF8 = new MediaType("application", "json", StandardCharsets.UTF_8);
 
-    private final MilvusServiceClient milvusClient;
+    private final RestClient restClient;
+    private final ElasticsearchProperties elasticsearchProperties;
     private final VectorEmbeddingService embeddingService;
     private final ObjectMapper objectMapper;
     private final ChatService chatService;
@@ -53,14 +44,35 @@ public class LongTermMemoryService {
     @Value("${memory.long-term.top-k:3}")
     private int topK;
 
-    public LongTermMemoryService(MilvusServiceClient milvusClient,
+    public LongTermMemoryService(RestClient.Builder restClientBuilder,
+                                 ElasticsearchProperties elasticsearchProperties,
                                  VectorEmbeddingService embeddingService,
                                  ObjectMapper objectMapper,
                                  ChatService chatService) {
-        this.milvusClient = milvusClient;
+        this.restClient = restClientBuilder.baseUrl(elasticsearchProperties.getUrl()).build();
+        this.elasticsearchProperties = elasticsearchProperties;
         this.embeddingService = embeddingService;
         this.objectMapper = objectMapper;
         this.chatService = chatService;
+    }
+
+    @PostConstruct
+    public void ensureMemoryIndex() {
+        try {
+            if (memoryIndexExists()) {
+                return;
+            }
+
+            restClient.put()
+                    .uri("/{index}", elasticsearchProperties.getMemoryIndex())
+                    .contentType(APPLICATION_JSON_UTF8)
+                    .body(writeJson(buildMemoryIndexDefinition()).getBytes(StandardCharsets.UTF_8))
+                    .retrieve()
+                    .toBodilessEntity();
+            logger.info("已创建长期记忆索引: {}", elasticsearchProperties.getMemoryIndex());
+        } catch (Exception e) {
+            throw new IllegalStateException("初始化长期记忆索引失败", e);
+        }
     }
 
     @Async("memoryTaskExecutor")
@@ -90,48 +102,57 @@ public class LongTermMemoryService {
         try {
             List<Float> queryVector = embeddingService.generateQueryVector(query);
             int candidateLimit = Math.max(topK * 10, 50);
-            SearchParam searchParam = SearchParam.newBuilder()
-                    .withCollectionName(MilvusConstants.LONG_TERM_MEMORY_COLLECTION_NAME)
-                    .withVectorFieldName("vector")
-                    .withVectors(Collections.singletonList(queryVector))
-                    .withTopK(candidateLimit)
-                    .withMetricType(io.milvus.param.MetricType.L2)
-                    .withOutFields(List.of("id", "content", "metadata"))
-                    .withParams("{\"nprobe\":10}")
-                    .build();
+            Map<String, Object> response = restClient.post()
+                    .uri("/{index}/_search", elasticsearchProperties.getMemoryIndex())
+                    .contentType(APPLICATION_JSON_UTF8)
+                    .body(writeJson(Map.of(
+                            "size", topK,
+                            "track_total_hits", false,
+                            "_source", List.of("session_id", "profile_key", "profile_value", "content"),
+                            "knn", Map.of(
+                                    "field", "memory_vector",
+                                    "query_vector", queryVector,
+                                    "k", topK,
+                                    "num_candidates", candidateLimit,
+                                    "filter", Map.of(
+                                            "term", Map.of("session_id", sessionId)
+                                    )
+                            )
+                    )).getBytes(StandardCharsets.UTF_8))
+                    .retrieve()
+                    .body(Map.class);
 
-            R<SearchResults> searchResponse = milvusClient.search(searchParam);
-            if (searchResponse.getStatus() != 0) {
-                throw new RuntimeException(searchResponse.getMessage());
+            List<LongTermMemoryRecord> results = new ArrayList<>();
+            Object hitsObject = response == null ? null : response.get("hits");
+            if (!(hitsObject instanceof Map<?, ?> hitsMap)) {
+                return List.of();
             }
 
-            SearchResultsWrapper wrapper = new SearchResultsWrapper(searchResponse.getData().getResults());
-            List<LongTermMemoryRecord> results = new ArrayList<>();
-            Set<String> seenKeys = new HashSet<>();
-            for (int i = 0; i < wrapper.getRowRecords(0).size(); i++) {
-                String metadataJson = String.valueOf(wrapper.getFieldData("metadata", 0).get(i));
-                Map<String, Object> metadata = parseMetadata(metadataJson);
-                String ownerSessionId = String.valueOf(metadata.get("sessionId"));
-                if (!sessionId.equals(ownerSessionId)) {
+            Object hitListObject = hitsMap.get("hits");
+            if (!(hitListObject instanceof List<?> hitList)) {
+                return List.of();
+            }
+
+            for (Object hitObject : hitList) {
+                if (!(hitObject instanceof Map<?, ?> hit)) {
                     continue;
                 }
-
-                String key = String.valueOf(metadata.getOrDefault("profileKey", ""));
-                if (!key.isBlank() && !seenKeys.add(key)) {
+                Object sourceObject = hit.get("_source");
+                if (!(sourceObject instanceof Map<?, ?> source)) {
                     continue;
                 }
 
                 LongTermMemoryRecord record = new LongTermMemoryRecord();
-                record.setId((String) wrapper.getIDScore(0).get(i).get("id"));
-                record.setSessionId(ownerSessionId);
-                record.setKey(key);
-                record.setValue(String.valueOf(metadata.getOrDefault("profileValue", "")));
-                record.setContent((String) wrapper.getFieldData("content", 0).get(i));
-                record.setScore(wrapper.getIDScore(0).get(i).getScore());
+                record.setId(String.valueOf(hit.get("_id")));
+                record.setSessionId(readString(source, "session_id"));
+                record.setKey(readString(source, "profile_key"));
+                record.setValue(readString(source, "profile_value"));
+                record.setContent(readString(source, "content"));
+                Object score = hit.get("_score");
+                record.setScore(score instanceof Number number ? number.doubleValue() : 0.0);
                 results.add(record);
             }
-            results.sort(Comparator.comparingDouble(LongTermMemoryRecord::getScore).reversed());
-            return results.stream().limit(topK).toList();
+            return results;
         } catch (Exception e) {
             logger.warn("查询长期记忆失败: sessionId={}, error={}", sessionId, e.getMessage());
             return List.of();
@@ -139,55 +160,28 @@ public class LongTermMemoryService {
     }
 
     private void upsertProfileFact(String sessionId, ProfileFact fact) {
-        deleteExistingFact(sessionId, fact.key());
-
         String memoryContent = fact.summary();
         List<Float> vector = embeddingService.generateEmbedding(memoryContent);
+        String now = Instant.now().toString();
+        String documentId = buildMemoryDocumentId(sessionId, fact.key());
 
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("sessionId", sessionId);
-        metadata.put("createdAt", Instant.now().toString());
-        metadata.put("memoryType", "profile_fact");
-        metadata.put("profileKey", fact.key());
-        metadata.put("profileValue", fact.value());
+        Map<String, Object> sourceDocument = new LinkedHashMap<>();
+        sourceDocument.put("id", documentId);
+        sourceDocument.put("session_id", sessionId);
+        sourceDocument.put("memory_type", "profile_fact");
+        sourceDocument.put("profile_key", fact.key());
+        sourceDocument.put("profile_value", fact.value());
+        sourceDocument.put("content", memoryContent);
+        sourceDocument.put("memory_vector", vector);
+        sourceDocument.put("created_at", now);
+        sourceDocument.put("updated_at", now);
 
-        List<InsertParam.Field> fields = new ArrayList<>();
-        fields.add(new InsertParam.Field("id", Collections.singletonList(UUID.randomUUID().toString())));
-        fields.add(new InsertParam.Field("vector", Collections.singletonList(vector)));
-        fields.add(new InsertParam.Field("content", Collections.singletonList(memoryContent)));
-        com.google.gson.Gson gson = new com.google.gson.Gson();
-        fields.add(new InsertParam.Field("metadata",
-                Collections.singletonList(gson.toJsonTree(metadata).getAsJsonObject())));
-
-        InsertParam insertParam = InsertParam.newBuilder()
-                .withCollectionName(MilvusConstants.LONG_TERM_MEMORY_COLLECTION_NAME)
-                .withFields(fields)
-                .build();
-
-        R<MutationResult> response = milvusClient.insert(insertParam);
-        if (response.getStatus() != 0) {
-            throw new RuntimeException(response.getMessage());
-        }
-
-        R<FlushResponse> flushResponse = milvusClient.flush(FlushParam.newBuilder()
-                .withCollectionNames(List.of(MilvusConstants.LONG_TERM_MEMORY_COLLECTION_NAME))
-                .build());
-        if (flushResponse.getStatus() != 0) {
-            throw new RuntimeException(flushResponse.getMessage());
-        }
-    }
-
-    private void deleteExistingFact(String sessionId, String profileKey) {
-        String expr = String.format("metadata[\"sessionId\"] == \"%s\" && metadata[\"profileKey\"] == \"%s\"",
-                escapeExprValue(sessionId), escapeExprValue(profileKey));
-
-        R<MutationResult> response = milvusClient.delete(DeleteParam.newBuilder()
-                .withCollectionName(MilvusConstants.LONG_TERM_MEMORY_COLLECTION_NAME)
-                .withExpr(expr)
-                .build());
-        if (response.getStatus() != 0) {
-            throw new RuntimeException(response.getMessage());
-        }
+        restClient.put()
+                .uri("/{index}/_doc/{id}?refresh=true", elasticsearchProperties.getMemoryIndex(), documentId)
+                .contentType(APPLICATION_JSON_UTF8)
+                .body(writeJson(sourceDocument).getBytes(StandardCharsets.UTF_8))
+                .retrieve()
+                .toBodilessEntity();
     }
 
     private List<ProfileFact> extractProfileFactsWithModel(String userQuestion, String aiAnswer) {
@@ -332,16 +326,53 @@ public class LongTermMemoryService {
         return text == null ? "" : text.trim();
     }
 
-    private String escapeExprValue(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    private String buildMemoryDocumentId(String sessionId, String profileKey) {
+        return UUID.nameUUIDFromBytes((sessionId + "::" + profileKey).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    private Map<String, Object> parseMetadata(String json) {
+    private boolean memoryIndexExists() {
+        Integer status = restClient.head()
+                .uri("/{index}", elasticsearchProperties.getMemoryIndex())
+                .exchange((request, response) -> response.getStatusCode().value());
+        return status != null && status >= 200 && status < 300;
+    }
+
+    private Map<String, Object> buildMemoryIndexDefinition() {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("id", Map.of("type", "keyword"));
+        properties.put("session_id", Map.of("type", "keyword"));
+        properties.put("memory_type", Map.of("type", "keyword"));
+        properties.put("profile_key", Map.of("type", "keyword"));
+        properties.put("profile_value", Map.of("type", "keyword"));
+        properties.put("content", Map.of("type", "text"));
+        properties.put("created_at", Map.of("type", "date"));
+        properties.put("updated_at", Map.of("type", "date"));
+        properties.put("memory_vector", Map.of(
+                "type", "dense_vector",
+                "dims", elasticsearchProperties.getVectorDimensions(),
+                "index", true,
+                "similarity", "cosine"
+        ));
+        return Map.of(
+                "settings", Map.of(
+                        "number_of_shards", 1,
+                        "number_of_replicas", 0
+                ),
+                "mappings", Map.of("properties", properties)
+        );
+    }
+
+    private String writeJson(Map<String, Object> body) {
         try {
-            return objectMapper.readValue(json, new TypeReference<>() {});
+            return objectMapper.writeValueAsString(body);
         } catch (Exception e) {
-            return Map.of();
+            throw new RuntimeException("序列化长期记忆文档失败", e);
         }
+    }
+
+    private String readString(Map<?, ?> source, String key) {
+        Object value = source.get(key);
+        return value == null ? "" : String.valueOf(value);
     }
 
     private record ProfileFact(String key, String value, String summary) {

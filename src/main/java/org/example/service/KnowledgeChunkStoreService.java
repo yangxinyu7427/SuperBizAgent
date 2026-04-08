@@ -51,6 +51,7 @@ public class KnowledgeChunkStoreService {
     public void ensureIndex() {
         try {
             if (indexExists()) {
+                ensureVectorFieldMapping();
                 return;
             }
 
@@ -68,6 +69,13 @@ public class KnowledgeChunkStoreService {
     }
 
     public void replaceChunks(String filePath, List<DocumentChunk> chunks, List<Map<String, Object>> metadataList) {
+        replaceChunks(filePath, chunks, metadataList, List.of());
+    }
+
+    public void replaceChunks(String filePath,
+                              List<DocumentChunk> chunks,
+                              List<Map<String, Object>> metadataList,
+                              List<List<Float>> vectorList) {
         String normalizedPath = normalizePath(filePath);
         deleteBySource(normalizedPath);
         if (chunks.isEmpty()) {
@@ -102,6 +110,9 @@ public class KnowledgeChunkStoreService {
             sourceDocument.put("document_name_raw", fileName.toLowerCase(Locale.ROOT));
             sourceDocument.put("title_raw", title.toLowerCase(Locale.ROOT));
             sourceDocument.put("content_raw", content.toLowerCase(Locale.ROOT));
+            if (i < vectorList.size() && vectorList.get(i) != null && !vectorList.get(i).isEmpty()) {
+                sourceDocument.put("content_vector", vectorList.get(i));
+            }
             sourceDocument.put("updated_at", now);
             bulkRequest.append(writeJson(sourceDocument)).append('\n');
         }
@@ -196,6 +207,28 @@ public class KnowledgeChunkStoreService {
         return status != null && status >= 200 && status < 300;
     }
 
+    private void ensureVectorFieldMapping() {
+        try {
+            restClient.put()
+                    .uri("/{index}/_mapping", elasticsearchProperties.getIndex())
+                    .contentType(APPLICATION_JSON_UTF8)
+                    .body(writeJson(Map.of(
+                            "properties", Map.of(
+                                    "content_vector", Map.of(
+                                            "type", "dense_vector",
+                                            "dims", elasticsearchProperties.getVectorDimensions(),
+                                            "index", true,
+                                            "similarity", "cosine"
+                                    )
+                            )
+                    )).getBytes(StandardCharsets.UTF_8))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (Exception e) {
+            logger.warn("补充 Elasticsearch 向量字段映射失败: {}", e.getMessage());
+        }
+    }
+
     private String buildIndexDefinition() {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("id", Map.of("type", "keyword"));
@@ -208,6 +241,12 @@ public class KnowledgeChunkStoreService {
         properties.put("source_type", Map.of("type", "keyword"));
         properties.put("source_path", Map.of("type", "keyword"));
         properties.put("updated_at", Map.of("type", "date"));
+        properties.put("content_vector", Map.of(
+                "type", "dense_vector",
+                "dims", elasticsearchProperties.getVectorDimensions(),
+                "index", true,
+                "similarity", "cosine"
+        ));
         properties.put("metadata", Map.of(
                 "type", "object",
                 "dynamic", true

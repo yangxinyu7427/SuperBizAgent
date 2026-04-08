@@ -12,6 +12,8 @@ public class ElasticsearchProperties {
 
     private String url = "http://localhost:9200";
     private String index = "knowledge_chunk";
+    private String memoryIndex = "user_memory";
+    private int vectorDimensions = 1024;
 
     public String getUrl() {
         return url;
@@ -27,5 +29,21 @@ public class ElasticsearchProperties {
 
     public void setIndex(String index) {
         this.index = index;
+    }
+
+    public String getMemoryIndex() {
+        return memoryIndex;
+    }
+
+    public void setMemoryIndex(String memoryIndex) {
+        this.memoryIndex = memoryIndex;
+    }
+
+    public int getVectorDimensions() {
+        return vectorDimensions;
+    }
+
+    public void setVectorDimensions(int vectorDimensions) {
+        this.vectorDimensions = vectorDimensions;
     }
 }

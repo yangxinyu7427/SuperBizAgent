@@ -15,8 +15,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 混合检索服务
- * 融合 Milvus 语义检索与 PostgreSQL 关键词检索。
+ * 混合检索服务。
+ * 统一基于 Elasticsearch 的词法检索与向量检索，并在应用层执行 RRF 融合。
  */
 @Service
 public class HybridSearchService {
@@ -25,8 +25,12 @@ public class HybridSearchService {
 
     private final VectorSearchService vectorSearchService;
     private final KeywordSearchService keywordSearchService;
+    private final ElasticsearchHybridSearchService elasticsearchHybridSearchService;
     private final ObjectMapper objectMapper;
     private final QueryRewriteService queryRewriteService;
+
+    @Value("${rag.hybrid.engine:legacy}")
+    private String engine;
 
     @Value("${rag.hybrid.vector-top-k:10}")
     private int vectorTopK;
@@ -48,10 +52,12 @@ public class HybridSearchService {
 
     public HybridSearchService(VectorSearchService vectorSearchService,
                                KeywordSearchService keywordSearchService,
+                               ElasticsearchHybridSearchService elasticsearchHybridSearchService,
                                ObjectMapper objectMapper,
                                QueryRewriteService queryRewriteService) {
         this.vectorSearchService = vectorSearchService;
         this.keywordSearchService = keywordSearchService;
+        this.elasticsearchHybridSearchService = elasticsearchHybridSearchService;
         this.objectMapper = objectMapper;
         this.queryRewriteService = queryRewriteService;
     }
@@ -73,6 +79,14 @@ public class HybridSearchService {
         String rewrittenQuery = rewriteQuery
                 ? queryRewriteService.rewriteForSearch(query, requestContext)
                 : query;
+
+        if ("elasticsearch".equalsIgnoreCase(engine)) {
+            List<HybridSearchResult> esResults = elasticsearchHybridSearchService.search(rewrittenQuery, finalTopK);
+            logger.info("混合检索完成: engine=elasticsearch, query={}, finalCount={}",
+                    rewrittenQuery, esResults.size());
+            return esResults;
+        }
+
         List<VectorSearchService.SearchResult> vectorResults =
                 vectorSearchService.searchSimilarDocuments(rewrittenQuery, Math.max(finalTopK, vectorTopK));
         List<HybridSearchResult> keywordResults =
@@ -160,7 +174,7 @@ public class HybridSearchService {
         try {
             return objectMapper.readValue(metadataJson, new TypeReference<>() {});
         } catch (Exception e) {
-            logger.warn("解析 Milvus metadata 失败: {}", e.getMessage());
+            logger.warn("解析向量检索 metadata 失败: {}", e.getMessage());
             return Map.of();
         }
     }

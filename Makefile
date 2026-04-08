@@ -5,7 +5,7 @@
 SERVER_URL = http://localhost:9900
 UPLOAD_API = $(SERVER_URL)/api/upload
 DOCS_DIR = aiops-docs
-HEALTH_CHECK_API = $(SERVER_URL)/milvus/health
+HEALTH_CHECK_API = $(SERVER_URL)/actuator/health
 DOCKER_COMPOSE_FILE = vector-database.yml
 MILVUS_CONTAINER = milvus-standalone
 ELASTICSEARCH_CONTAINER = superbiz-elasticsearch
@@ -26,7 +26,7 @@ help:
 	@echo ""
 	@echo "可用命令："
 	@echo "  $(YELLOW)make init$(NC)    - 🚀 一键初始化（启动基础设施 → 打包并启动服务 → 上传文档）"
-	@echo "  $(YELLOW)make up$(NC)      - 启动 Docker Compose（Elasticsearch + Milvus）"
+	@echo "  $(YELLOW)make up$(NC)      - 启动 Docker Compose（Elasticsearch）"
 	@echo "  $(YELLOW)make down$(NC)    - 停止 Docker Compose"
 	@echo "  $(YELLOW)make status$(NC)  - 查看 Docker 容器状态"
 	@echo "  $(YELLOW)make start$(NC)   - 打包并后台启动 Spring Boot 服务"
@@ -34,7 +34,7 @@ help:
 	@echo "  $(YELLOW)make restart$(NC) - 重启 Spring Boot 服务"
 	@echo "  $(YELLOW)make check$(NC)   - 检查服务器是否运行"
 	@echo "  $(YELLOW)make upload$(NC)  - 上传 aiops-docs 目录下的所有文档"
-	@echo "  $(YELLOW)make rebuild-internal-index$(NC) - 重建内部文档索引（Milvus + ES）"
+	@echo "  $(YELLOW)make rebuild-internal-index$(NC) - 重建内部文档索引（ES）"
 	@echo "  $(YELLOW)make ragbench-eval$(NC) - 一键执行 RAGBench chunk-level 召回对比评测"
 	@echo "  $(YELLOW)make clean$(NC)   - 清理临时文件"
 	@echo ""
@@ -61,7 +61,7 @@ rebuild-internal-index:
 init:
 	@echo "$(GREEN)🚀 开始一键初始化 SuperBizAgent...$(NC)"
 	@echo ""
-	@echo "$(YELLOW)步骤 1/4: 启动 Docker Compose（Elasticsearch + Milvus）$(NC)"
+	@echo "$(YELLOW)步骤 1/4: 启动 Docker Compose（Elasticsearch）$(NC)"
 	@$(MAKE) up
 	@echo ""
 	@echo "$(YELLOW)步骤 2/4: 打包并启动 Spring Boot 服务$(NC)"
